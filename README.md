@@ -46,8 +46,8 @@
    - Zip export tool with privacy name redaction (`[name]`) for safe debugging.
 
 7. **Sleek Sports Dashboard UI**
-   - High-contrast neon cyan (`#00E5FF`) and amber cyberpunk styling.
-   - Glowing real-time connection status pills.
+   - Blue-black and slate surfaces with warm yellow route highlights and primary controls.
+   - Real-time connection status pills and an opaque maneuver card with distance and arrival time.
    - Interactive live speedometer gauge with rev-meter segments.
    - Dark, Light, System, and Auto (6 AM – 6 PM) themes.
    - Prominently showcases **"Developed by Heshan"**.

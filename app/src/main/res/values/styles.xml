@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.TvsRaider" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#0A0E17</item>
-        <item name="android:navigationBarColor">#0A0E17</item>
-        <item name="android:windowBackground">#0A0E17</item>
+        <item name="android:colorAccent">#FFCC32</item>
+        <item name="android:statusBarColor">#091821</item>
+        <item name="android:navigationBarColor">#091821</item>
+        <item name="android:windowBackground">#091821</item>
     </style>
 </resources>

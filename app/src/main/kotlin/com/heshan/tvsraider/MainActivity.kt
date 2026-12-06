@@ -41,6 +41,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -87,11 +88,17 @@ class MainActivity : Activity() {
         val PERIODS = arrayOf("Week", "Month", "Year", "All")
         val FILTERS = arrayOf("All", "Bike data", "Maps", "Status")
 
+        private const val GUTTER = 16
+        private const val CARD_RADIUS = 22
+        private const val CONTROL_RADIUS = 14
+        private const val PILL_RADIUS = 99
+        private const val TOUCH_TARGET = 48
+
         const val SPEED_SEGS = 24
         const val SPEED_SCALE = 120
     }
 
-    // Obsidian Telemetry Theme Palette
+    // Raider theme tokens
     private var BG = 0
     private var BAR = 0
     private var BAR_LINE = 0
@@ -104,7 +111,8 @@ class MainActivity : Activity() {
     private var SELECTED = 0
     private var LOG_BG = 0
     private var ACCENT = 0
-    private var ON_ACCENT = 0
+    private val PRIMARY = 0xFFFFCC32.toInt()
+    private val ON_ACCENT = 0xFF182027.toInt()
     private var TEXT = 0
     private var TEXT2 = 0
     private var SUB = 0
@@ -114,14 +122,13 @@ class MainActivity : Activity() {
     private var OK = 0
     private var WARN = 0
     private var WARN_BG = 0
-    private var ON_WARN = 0
+    private val ON_WARN = 0xFF29160D.toInt()
     private var BAD = 0
     private var RED_TEXT = 0
     private var RED_BG = 0
     private var RED_LINE = 0
     private var PURPLE = 0
     private var BLUE = 0
-    private var SCALE_HI = 0
     private var ARROW_DIM = 0
     private var RIPPLE = 0
     private var TOGGLE_OFF = 0
@@ -136,12 +143,10 @@ class MainActivity : Activity() {
     private val fonts = HashMap<String, Typeface>()
 
     // Global Top Bar
-    private lateinit var topClock: TextView
     private lateinit var topBleIcon: LineIcon
     private lateinit var topTitle: TextView
 
     // UI elements: Home
-    private lateinit var brandBadge: TextView
     private lateinit var pillDot: View
     private lateinit var pillText: TextView
     private lateinit var dispatchStatus: TextView
@@ -218,77 +223,71 @@ class MainActivity : Activity() {
     private fun applyPalette(dark: Boolean) {
         darkNow = dark
         if (dark) {
-            // Obsidian Telemetry Dark Mode
-            BG = 0xFF0B0E11.toInt()           // Base Obsidian Canvas #0B0E11
-            BAR = 0xFF14191F.toInt()          // Elevated Bento Cards #14191F
-            BAR_LINE = 0xFF232B35.toInt()     // Structural Ghost Borders #232B35
-            HERO = 0xFF14191F.toInt()
-            HERO_LINE = 0xFF232B35.toInt()
-            TILE = 0xFF14191F.toInt()
-            TILE_LINE = 0xFF232B35.toInt()
-            PILL = 0xFF191C1F.toInt()
-            PILL_LINE = 0xFF232B35.toInt()
-            SELECTED = 0xFF232B35.toInt()     // Active Tab background #232B35
-            LOG_BG = 0xFF080A0D.toInt()       // Deep Wells & Inset Displays #080A0D
-            ACCENT = 0xFF00E5C3.toInt()       // Electric Cyan-Teal #00E5C3
-            ON_ACCENT = 0xFF00382E.toInt()
-            TEXT = 0xFFF1F5F9.toInt()         // High-Contrast Text #F1F5F9
-            TEXT2 = 0xFFCBD5E1.toInt()
-            SUB = 0xFF94A3B8.toInt()
-            MUTED = 0xFF64748B.toInt()        // Muted Technical Labels #64748B
-            FAINT = 0xFF334155.toInt()
-            EMPTY = 0xFF1D242C.toInt()
-            OK = 0xFF22C55E.toInt()           // Live Emerald #22C55E
-            WARN = 0xFFFF9F1C.toInt()         // Racing Amber #FF9F1C
-            WARN_BG = 0xFF2C1904.toInt()
-            ON_WARN = 0xFF492900.toInt()
-            BAD = 0xFFFF5252.toInt()
+            // Raider night palette
+            BG = 0xFF091821.toInt()
+            BAR = 0xFF172733.toInt()
+            BAR_LINE = 0xFF304451.toInt()
+            HERO = 0xFF1B2E3B.toInt()
+            HERO_LINE = BAR_LINE
+            TILE = BAR
+            TILE_LINE = BAR_LINE
+            PILL = 0xFF203440.toInt()
+            PILL_LINE = BAR_LINE
+            SELECTED = 0xFF293E4C.toInt()
+            LOG_BG = 0xFF0D202B.toInt()
+            ACCENT = PRIMARY
+            TEXT = 0xFFFAF8F2.toInt()
+            TEXT2 = 0xFFD3DFE7.toInt()
+            SUB = 0xFFAEBFCD.toInt()
+            MUTED = 0xFF98AFBF.toInt()
+            FAINT = 0xFF3F5869.toInt()
+            EMPTY = 0xFF283E4B.toInt()
+            OK = 0xFF7BE3AE.toInt()
+            WARN = 0xFFFFAB6C.toInt()
+            WARN_BG = 0xFF39271F.toInt()
+            BAD = 0xFFFF8B87.toInt()
             RED_TEXT = 0xFFFFB4AB.toInt()
             RED_BG = 0xFF2D1214.toInt()
             RED_LINE = 0xFF4D2226.toInt()
-            PURPLE = 0xFFB388FF.toInt()
-            BLUE = 0xFF00E5C3.toInt()
-            SCALE_HI = 0xFFFF9F1C.toInt()
-            ARROW_DIM = 0x3300E5C3.toInt()
+            PURPLE = 0xFFCFB5FF.toInt()
+            BLUE = 0xFF8CCDFA.toInt()
+            ARROW_DIM = 0x66495D69.toInt()
             RIPPLE = 0x22FFFFFF
-            TOGGLE_OFF = 0xFF1E2631.toInt()
-            KNOB_OFF = 0xFF64748B.toInt()
+            TOGGLE_OFF = 0xFF304653.toInt()
+            KNOB_OFF = 0xFF98AFBF.toInt()
         } else {
             // High-legibility Day/Light Mode
-            BG = 0xFFF4F6F9.toInt()
+            BG = 0xFFEDF2F5.toInt()
             BAR = 0xFFFFFFFF.toInt()
             BAR_LINE = 0xFFE2E8F0.toInt()
             HERO = 0xFFFFFFFF.toInt()
-            HERO_LINE = 0xFFCBD5E1.toInt()
-            TILE = 0xFFFFFFFF.toInt()
-            TILE_LINE = 0xFFE2E8F0.toInt()
+            HERO_LINE = 0xFFD3DFE7.toInt()
+            TILE = BAR
+            TILE_LINE = BAR_LINE
             PILL = 0xFFE2E8F0.toInt()
-            PILL_LINE = 0xFFCBD5E1.toInt()
-            SELECTED = 0xFF00E5C3.toInt()
-            LOG_BG = 0xFF0F172A.toInt()
-            ACCENT = 0xFF00A88F.toInt()
-            ON_ACCENT = 0xFFFFFFFF.toInt()
+            PILL_LINE = 0xFFD3DFE7.toInt()
+            SELECTED = 0xFFE5EDF1.toInt()
+            LOG_BG = 0xFFE9EFF3.toInt()
+            ACCENT = 0xFF765400.toInt()
             TEXT = 0xFF0F172A.toInt()
-            TEXT2 = 0xFF334155.toInt()
+            TEXT2 = 0xFF3F5869.toInt()
             SUB = 0xFF475569.toInt()
-            MUTED = 0xFF64748B.toInt()
-            FAINT = 0xFF94A3B8.toInt()
+            MUTED = 0xFF526575.toInt()
+            FAINT = 0xFFAEBFCD.toInt()
             EMPTY = 0xFFE2E8F0.toInt()
-            OK = 0xFF16A34A.toInt()
-            WARN = 0xFFD97706.toInt()
+            OK = 0xFF166541.toInt()
+            WARN = 0xFF904100.toInt()
             WARN_BG = 0xFFFEF3C7.toInt()
-            ON_WARN = 0xFF78350F.toInt()
-            BAD = 0xFFDC2626.toInt()
+            BAD = 0xFFB5232A.toInt()
             RED_TEXT = 0xFFB91C1C.toInt()
             RED_BG = 0xFFFEE2E2.toInt()
             RED_LINE = 0xFFFCA5A5.toInt()
             PURPLE = 0xFF7C3AED.toInt()
-            BLUE = 0xFF0284C7.toInt()
-            SCALE_HI = 0xFFD97706.toInt()
-            ARROW_DIM = 0x3300A88F.toInt()
+            BLUE = 0xFF07648C.toInt()
+            ARROW_DIM = 0x6658492B.toInt()
             RIPPLE = 0x22000000
-            TOGGLE_OFF = 0xFFCBD5E1.toInt()
-            KNOB_OFF = 0xFF64748B.toInt()
+            TOGGLE_OFF = 0xFFD3DFE7.toInt()
+            KNOB_OFF = 0xFF98AFBF.toInt()
         }
     }
 
@@ -330,6 +329,8 @@ class MainActivity : Activity() {
         applyPalette(wantDark())
         window.statusBarColor = BG
         window.navigationBarColor = BG
+        window.decorView.systemUiVisibility = if (darkNow) 0 else
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         window.decorView.setBackgroundColor(BG)
 
         val outer = FrameLayout(this).apply {
@@ -349,18 +350,20 @@ class MainActivity : Activity() {
         mainCol.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         outer.addView(mainCol, FrameLayout.LayoutParams(-1, -1))
 
-        // Create 5 Tab Pages with appropriate padding for floating dock
+        // Build the five tab pages
         buildHome(tabPage(content, true))
         buildOverview(tabPage(content, true))
         buildAnalytics(tabPage(content, true))
         buildLog(tabPage(content, true))
         buildSettings(tabPage(content, true))
 
-        // 3. Floating Bottom Navigation Dock (Pill design)
-        buildFloatingNavDock(outer)
+        buildNavigationDock(mainCol)
 
         setContentView(outer)
 
+        updateStatus()
+        updateHero()
+        updateHomeTiles()
         showTab(b?.getInt("tab", TAB_HOME) ?: TAB_HOME)
         askPermissions()
         RideStore.finishStale(this)
@@ -396,8 +399,7 @@ class MainActivity : Activity() {
     private fun tabPage(content: FrameLayout, scroll: Boolean): LinearLayout {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            // Extra bottom padding ensures content never gets clipped by floating pill dock
-            setPadding(dp(16), dp(10), dp(16), dp(100))
+            setPadding(dp(GUTTER), dp(12), dp(GUTTER), dp(GUTTER))
         }
         val v: View = if (scroll) {
             ScrollView(this).apply {
@@ -419,8 +421,8 @@ class MainActivity : Activity() {
             tabViews[i].visibility = if (i == t) View.VISIBLE else View.GONE
             navItems.getOrNull(i)?.set(i == t)
         }
-        val titles = arrayOf("HOME", "OVERVIEW", "ANALYTICS", "LOGS", "SETTINGS")
-        topTitle.text = titles.getOrElse(t) { "HOME" }
+        val titles = arrayOf("Navigation", "Overview", "Analytics", "Logs", "Settings")
+        topTitle.text = titles.getOrElse(t) { "Navigation" }
 
         if (t == TAB_LOG) updateLog(true)
         if (t == TAB_OVERVIEW) {
@@ -441,75 +443,52 @@ class MainActivity : Activity() {
     // TOP STATUS & APP BAR
     // =====================================================================================
     private fun buildTopHeader(parent: LinearLayout) {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xF00B0E11.toInt()) // Frosted obsidian
-            setPadding(dp(16), dp(8), dp(16), dp(10))
-        }
-
-        // 1. System Telemetry Strip (Time, BLE, 5G, Battery)
-        val sysRow = hbox().apply {
+        val bar = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(6))
+            setPadding(dp(GUTTER), dp(6), dp(GUTTER), dp(8))
+            setBackgroundColor(BG)
         }
-        topClock = text(SimpleDateFormat("HH:mm", Locale.ROOT).format(Date()), 11, MUTED, Typeface.MONOSPACE)
-        sysRow.addView(topClock, LinearLayout.LayoutParams(0, -2, 1f))
-
-        val icons = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-        topBleIcon = LineIcon(this, LineIcon.BLUETOOTH, OK)
-        icons.addView(topBleIcon, LinearLayout.LayoutParams(dp(14), dp(14)).apply { setMargins(0, 0, dp(6), 0) })
-        icons.addView(text("5G", 10, MUTED, Typeface.MONOSPACE).apply { setPadding(0, 0, dp(6), 0) })
-        icons.addView(LineIcon(this, LineIcon.BOLT, MUTED), LinearLayout.LayoutParams(dp(13), dp(13)))
-        sysRow.addView(icons)
-        bar.addView(sysRow)
-
-        // 2. Main Title Row with Pulse Dot and Diagnostics/Profile Action
-        val titleRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-        val titleLeft = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-        val cyanPulse = View(this).apply {
-            background = round(ACCENT, 99, 0)
+        val identity = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text("TVS Raider 125", 12, ACCENT, body(600)))
+            topTitle = text("Navigation", 28, TEXT, display(700))
+            addView(topTitle)
         }
-        titleLeft.addView(cyanPulse, LinearLayout.LayoutParams(dp(8), dp(8)))
-        topTitle = text("HOME", 18, TEXT, display(700)).apply {
-            setPadding(dp(10), 0, 0, 0)
-            letterSpacing = 0.08f
-        }
-        titleLeft.addView(topTitle)
-        titleRow.addView(titleLeft, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(identity, LinearLayout.LayoutParams(0, -2, 1f))
 
-        // Sensors diagnostic & profile icons
-        val btnSensors = FrameLayout(this).apply {
-            addView(LineIcon(this@MainActivity, LineIcon.SENSORS, MUTED), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-            isClickable = true
+        val find = FrameLayout(this).apply {
+            background = ripple(round(BAR, PILL_RADIUS, BAR_LINE))
+            contentDescription = "Find bike"
+            topBleIcon = LineIcon(this@MainActivity, LineIcon.BLUETOOTH, MUTED)
+            addView(topBleIcon, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
             setOnClickListener { findBike() }
         }
-        titleRow.addView(btnSensors, LinearLayout.LayoutParams(dp(36), dp(36)))
+        bar.addView(find, LinearLayout.LayoutParams(dp(TOUCH_TARGET), dp(TOUCH_TARGET)))
 
-        val btnProfile = FrameLayout(this).apply {
-            background = round(ACCENT, 99, 0)
-            addView(LineIcon(this@MainActivity, LineIcon.PERSON, ON_ACCENT), FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
-            isClickable = true
+        val about = FrameLayout(this).apply {
+            background = ripple(round(BAR, PILL_RADIUS, BAR_LINE))
+            contentDescription = "Developer information"
+            addView(LineIcon(this@MainActivity, LineIcon.PERSON, TEXT2), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
             setOnClickListener { showDeveloperInfo() }
         }
-        val plp = LinearLayout.LayoutParams(dp(32), dp(32)).apply { setMargins(dp(8), 0, 0, 0) }
-        titleRow.addView(btnProfile, plp)
-
-        bar.addView(titleRow)
+        bar.addView(about, LinearLayout.LayoutParams(dp(TOUCH_TARGET), dp(TOUCH_TARGET)).apply {
+            marginStart = dp(8)
+        })
         parent.addView(bar)
     }
 
     // =====================================================================================
-    // FLOATING PILL NAVIGATION DOCK
+    // BOTTOM NAVIGATION DOCK
     // =====================================================================================
-    private fun buildFloatingNavDock(parent: FrameLayout) {
+    private fun buildNavigationDock(parent: LinearLayout) {
         val dockContainer = FrameLayout(this).apply {
-            setPadding(dp(16), 0, dp(16), dp(12))
+            setPadding(0, 0, 0, dp(10))
         }
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = round(0xF014191F.toInt(), 99, BAR_LINE)
+            background = round((BAR and 0x00FFFFFF) or 0xF5000000.toInt(), PILL_RADIUS, BAR_LINE)
             elevation = dp(8).toFloat()
         }
 
@@ -526,19 +505,18 @@ class MainActivity : Activity() {
             navItems.add(item)
         }
 
-        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            // Maximum width ~380dp for tablet/desktop centering
-            width = Math.min(resources.displayMetrics.widthPixels - dp(32), dp(380))
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        }
-        dockContainer.addView(pill, FrameLayout.LayoutParams(-1, -1))
-        parent.addView(dockContainer, lp)
+        val width = minOf(resources.displayMetrics.widthPixels - dp(2 * GUTTER), dp(460))
+        dockContainer.addView(pill, FrameLayout.LayoutParams(-1, -2))
+        parent.addView(dockContainer, LinearLayout.LayoutParams(width, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
     }
 
     private inner class NavItem(parent: LinearLayout, title: String, iconKind: Int, action: Runnable) {
         val box: LinearLayout = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            minimumHeight = dp(TOUCH_TARGET)
             setPadding(0, dp(6), 0, dp(6))
             isClickable = true
             setOnClickListener { action.run() }
@@ -552,12 +530,13 @@ class MainActivity : Activity() {
             box.addView(icon, LinearLayout.LayoutParams(dp(20), dp(20)))
             text.setPadding(0, dp(3), 0, 0)
             box.addView(text)
-            parent.addView(box, LinearLayout.LayoutParams(0, -1, 1f))
+            parent.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
         }
 
         fun set(on: Boolean) {
-            box.background = if (on) round(SELECTED, 99, 0) else null
-            val c = if (on) ACCENT else MUTED
+            box.isSelected = on
+            box.background = ripple(round(if (on) PRIMARY else Color.TRANSPARENT, PILL_RADIUS, 0))
+            val c = if (on) ON_ACCENT else MUTED
             icon.setColor(c)
             text.setTextColor(c)
             text.typeface = body(if (on) 700 else 500)
@@ -568,32 +547,19 @@ class MainActivity : Activity() {
     // TAB 0: HOME (COCKPIT & NAVIGATION)
     // =====================================================================================
     private fun buildHome(root: LinearLayout) {
-        // 1. Machine Identity & Connected Live Status Bar
-        val top = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-        val idGroup = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-        idGroup.addView(text("TVS RAIDER", 18, TEXT, display(700)).apply { letterSpacing = 0.04f })
-        brandBadge = text("125", 10, ACCENT, Typeface.MONOSPACE).apply {
-            background = round(0x2B00E5C3.toInt(), 4, 0)
-            setPadding(dp(6), dp(2), dp(6), dp(2))
-        }
-        val blp = LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(8), 0, 0, 0) }
-        idGroup.addView(brandBadge, blp)
-        top.addView(idGroup, LinearLayout.LayoutParams(0, -2, 1f))
-
         val pill = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(6), dp(14), dp(6))
-            background = round(BAR, 99, BAR_LINE)
+            background = round(BAR, PILL_RADIUS, BAR_LINE)
         }
-        pillDot = View(this).apply { background = round(OK, 99, 0) }
+        pillDot = View(this).apply { background = round(OK, PILL_RADIUS, 0) }
         pill.addView(pillDot, LinearLayout.LayoutParams(dp(8), dp(8)))
         pillText = text("Raider connected", 10, OK, Typeface.MONOSPACE).apply {
             setPadding(dp(8), 0, 0, 0)
             letterSpacing = 0.06f
         }
         pill.addView(pillText)
-        top.addView(pill)
-        root.addView(top)
+        root.addView(pill, LinearLayout.LayoutParams(-2, -2))
 
         // 2. Route Dispatch Status
         val dispatchRow = hbox().apply {
@@ -601,21 +567,21 @@ class MainActivity : Activity() {
             setPadding(0, dp(14), 0, dp(2))
         }
         dispatchRow.addView(LineIcon(this, LineIcon.SYNC, ACCENT), LinearLayout.LayoutParams(dp(13), dp(13)))
-        dispatchStatus = text("SENDING TO THE CLUSTER", 10, ACCENT, Typeface.MONOSPACE).apply {
+        dispatchStatus = text("CLUSTER READY FOR ROUTE", 10, ACCENT, Typeface.MONOSPACE).apply {
             letterSpacing = 0.12f
             setPadding(dp(6), 0, 0, 0)
         }
         dispatchRow.addView(dispatchStatus)
         root.addView(dispatchRow)
 
-        statusTitle = text("On the way", 26, TEXT, display(700))
+        statusTitle = text("Navigation standby", 26, TEXT, display(700))
         root.addView(statusTitle)
 
         // 3. Turn-by-Turn Navigation Hero Card
         val navCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = ripple(round(HERO, 16, HERO_LINE))
+            background = ripple(round(HERO, CARD_RADIUS, HERO_LINE))
             isClickable = true
             setOnClickListener { openMaps() }
         }
@@ -624,9 +590,9 @@ class MainActivity : Activity() {
         // High-chroma directional glyph container
         arrowTile = FrameLayout(this).apply {
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = round(ACCENT, 16, 0)
+            background = round(PRIMARY, CARD_RADIUS, 0)
         }
-        arrow = ArrowView(this)
+        arrow = ArrowView(this).apply { setColors(ON_ACCENT, ARROW_DIM) }
         arrowTile.addView(arrow, FrameLayout.LayoutParams(-1, -1))
         turnRow.addView(arrowTile, LinearLayout.LayoutParams(dp(64), dp(64)))
 
@@ -635,20 +601,20 @@ class MainActivity : Activity() {
             setPadding(dp(16), 0, 0, 0)
         }
         val distRow = hbox().apply { gravity = Gravity.BOTTOM }
-        distView = text("250", 36, TEXT, display(700)).apply {
+        distView = text("", 46, ACCENT, display(700)).apply {
             includeFontPadding = false
             letterSpacing = -0.02f
         }
         distRow.addView(distView)
-        distUnit = text("m", 15, ACCENT, display(700)).apply {
+        distUnit = text("", 15, ACCENT, display(700)).apply {
             setPadding(dp(4), 0, 0, dp(3))
         }
         distRow.addView(distUnit)
         turnCol.addView(distRow)
 
-        instrView = text("Turn left", 18, TEXT, display(600))
+        instrView = text("Start route in Google Maps", 21, TEXT, display(600))
         turnCol.addView(instrView)
-        roadView = text("onto Galle Rd", 13, SUB, body(400)).apply { maxLines = 1 }
+        roadView = text("", 13, SUB, body(400))
         turnCol.addView(roadView)
         turnRow.addView(turnCol, LinearLayout.LayoutParams(0, -2, 1f))
         navCard.addView(turnRow)
@@ -657,13 +623,15 @@ class MainActivity : Activity() {
         val metaWell = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = round(0xFF192028.toInt(), 10, 0)
+            background = round(PILL, CONTROL_RADIUS, 0)
         }
         timeLeftView = stat(metaWell, "TIME LEFT", 16)
         distLeftView = stat(metaWell, "DISTANCE", 16)
-        etaView = stat(metaWell, "ARRIVE", 16)
+        etaView = stat(metaWell, "ARRIVE", 18).apply { setTextColor(ACCENT) }
         navCard.addView(metaWell, marginTop(-1, -2, 14))
         root.addView(navCard, marginTop(-1, -2, 12))
+
+        buildHomeActions(root)
 
         // 4. 3-Column Telemetry Bento Strip (Fuel, Mileage, Battery)
         val bento = hbox()
@@ -683,7 +651,6 @@ class MainActivity : Activity() {
         }
         homeFuelText = text("5 / 5", 12, OK, Typeface.MONOSPACE)
         fuelLabelRow.addView(homeFuelText, LinearLayout.LayoutParams(0, -2, 1f))
-        fuelLabelRow.addView(text("Full", 10, MUTED, Typeface.MONOSPACE))
         fuelBento.addView(fuelLabelRow)
 
         val mileageBento = bentoTile(bento, "MILEAGE", LineIcon.ECO, ACCENT, dp(8))
@@ -702,7 +669,6 @@ class MainActivity : Activity() {
         }
         batteryBento.addView(homeBattery)
         batteryBento.addView(text("volts", 10, WARN, Typeface.MONOSPACE))
-        batteryBento.addView(text("optimal", 10, MUTED, Typeface.MONOSPACE).apply { setPadding(0, dp(2), 0, 0) })
 
         for (i in 0 until bento.childCount) {
             bento.getChildAt(i).setOnClickListener { showTab(TAB_OVERVIEW) }
@@ -712,12 +678,25 @@ class MainActivity : Activity() {
         // 5. Speedometer & 24-Segment LED Matrix Card
         buildSpeedMatrix(root)
 
-        // 6. Cockpit Action Row (Disconnect pill + Google Maps search)
-        val actions = hbox().apply { setPadding(0, dp(12), 0, 0) }
-        val disconnectContainer = hbox().apply {
+    }
+
+    private fun buildHomeActions(root: LinearLayout) {
+        val maps = hbox().apply {
             gravity = Gravity.CENTER
-            background = ripple(round(BAR, 99, BAR_LINE))
-            isClickable = true
+            minimumHeight = dp(54)
+            background = ripple(round(PRIMARY, PILL_RADIUS, 0))
+            setOnClickListener { openMaps() }
+        }
+        maps.addView(LineIcon(this, LineIcon.SEARCH, ON_ACCENT), LinearLayout.LayoutParams(dp(20), dp(20)))
+        maps.addView(text("Open Google Maps", 15, ON_ACCENT, body(700)).apply {
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+        })
+        root.addView(maps, marginTop(-1, -2, 12))
+
+        val connection = hbox().apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(TOUCH_TARGET)
+            background = ripple(round(BAR, PILL_RADIUS, BAR_LINE))
             setOnClickListener {
                 val s = BikeService.instance
                 if (!bluetoothOn()) requestBluetooth { connect() }
@@ -725,29 +704,18 @@ class MainActivity : Activity() {
                 else connect()
             }
         }
-        primaryBtnDot = View(this).apply { background = round(BAD, 99, 0) }
-        disconnectContainer.addView(primaryBtnDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { setMargins(0, 0, dp(8), 0) })
-        primaryBtn = text("Disconnect", 14, TEXT, body(600))
-        disconnectContainer.addView(primaryBtn)
-        actions.addView(disconnectContainer, LinearLayout.LayoutParams(0, dp(48), 1f))
-
-        val mapSearch = FrameLayout(this).apply {
-            background = ripple(round(BAR, 99, BAR_LINE))
-            isClickable = true
-            contentDescription = "Search destination in Google Maps"
-            addView(LineIcon(this@MainActivity, LineIcon.SEARCH, TEXT), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-            setOnClickListener { openMaps() }
-        }
-        val mlp = LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(10), 0, 0, 0) }
-        actions.addView(mapSearch, mlp)
-        root.addView(actions)
+        primaryBtnDot = View(this).apply { background = round(MUTED, PILL_RADIUS, 0) }
+        connection.addView(primaryBtnDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) })
+        primaryBtn = text("Connect", 14, TEXT, body(600))
+        connection.addView(primaryBtn)
+        root.addView(connection, marginTop(-1, -2, 8))
     }
 
     private fun bentoTile(row: LinearLayout, label: String, iconKind: Int, iconColor: Int, leftGap: Int): LinearLayout {
         val t = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = ripple(round(HERO, 14, HERO_LINE))
+            background = ripple(round(HERO, CARD_RADIUS, HERO_LINE))
             isClickable = true
         }
         val header = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
@@ -762,7 +730,7 @@ class MainActivity : Activity() {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = round(HERO, 16, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
         val head = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(LineIcon(this, LineIcon.SPEED, ACCENT), LinearLayout.LayoutParams(dp(18), dp(18)))
@@ -858,34 +826,24 @@ class MainActivity : Activity() {
     // TAB 1: OVERVIEW (VITALS & RIDES)
     // =====================================================================================
     private fun buildOverview(root: LinearLayout) {
-        // Screen Header Zone
-        val top = hbox().apply { gravity = Gravity.BOTTOM }
-        val id = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text("TVS Raider 125", 10, MUTED, Typeface.MONOSPACE))
-            addView(text("Overview", 26, TEXT, display(700)))
-        }
-        top.addView(id, LinearLayout.LayoutParams(0, -2, 1f))
-
         val liveBadge = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(4), dp(10), dp(4))
-            background = round(BAR, 99, BAR_LINE)
+            background = round(BAR, PILL_RADIUS, BAR_LINE)
         }
-        liveDot = View(this).apply { background = round(OK, 99, 0) }
+        liveDot = View(this).apply { background = round(OK, PILL_RADIUS, 0) }
         liveBadge.addView(liveDot, LinearLayout.LayoutParams(dp(7), dp(7)))
         liveText = text("Live", 10, OK, Typeface.MONOSPACE).apply {
             setPadding(dp(6), 0, 0, 0)
         }
         liveBadge.addView(liveText)
-        top.addView(liveBadge)
-        root.addView(top)
+        root.addView(liveBadge, LinearLayout.LayoutParams(-2, -2))
 
         // Hero Stepped 5-bar Telemetry Fuel Card
         val fuelCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = round(HERO, 16, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
         val fcHeader = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
         fcHeader.addView(iconTile(LineIcon.FUEL, 32, 8, SELECTED, ACCENT))
@@ -897,7 +855,7 @@ class MainActivity : Activity() {
         }
         fcHeader.addView(fcTitles, LinearLayout.LayoutParams(0, -2, 1f))
         fuelState = text("Full", 10, OK, Typeface.MONOSPACE).apply {
-            background = round(SELECTED, 99, 0)
+            background = round(SELECTED, PILL_RADIUS, 0)
             setPadding(dp(10), dp(4), dp(10), dp(4))
         }
         fcHeader.addView(fuelState)
@@ -947,7 +905,7 @@ class MainActivity : Activity() {
         val dynCard = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = round(HERO, 16, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
         val dynTexts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -976,14 +934,16 @@ class MainActivity : Activity() {
         val cta = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = round(HERO, 14, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
         cta.addView(LineIcon(this, LineIcon.SYNC, ACCENT), LinearLayout.LayoutParams(dp(18), dp(18)))
         val ctaText = text("Last synced via BLE", 12, SUB, body(400)).apply {
             setPadding(dp(8), 0, 0, 0)
         }
         cta.addView(ctaText, LinearLayout.LayoutParams(0, -2, 1f))
-        val syncBtn = text("Sync", 11, ACCENT, Typeface.MONOSPACE).apply {
+        val syncBtn = text("Sync", 12, ACCENT, body(600)).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(TOUCH_TARGET)
             background = round(SELECTED, 8, 0)
             setPadding(dp(12), dp(6), dp(12), dp(6))
             isClickable = true
@@ -1002,7 +962,7 @@ class MainActivity : Activity() {
         val t = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = round(HERO, 14, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
         val header = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(text(label, 10, MUTED, Typeface.MONOSPACE), LinearLayout.LayoutParams(0, -2, 1f))
@@ -1025,7 +985,7 @@ class MainActivity : Activity() {
         if (!::fuelBig.isInitialized) return
         val live = BikeService.instance != null && BikeService.instance!!.isReady()
                 && (System.currentTimeMillis() - BikeFrames.updatedAt < 5000)
-        liveDot.background = round(if (live) OK else FAINT, 99, 0)
+        liveDot.background = round(if (live) OK else FAINT, PILL_RADIUS, 0)
         liveText.text = if (live) "Live" else "Standby"
 
         val bars = BikeFrames.fuelBars
@@ -1072,21 +1032,20 @@ class MainActivity : Activity() {
         ridesBody.removeAllViews()
         val all = RideStore.recent(this, 15)
         var totalKm = 0.0
-        var totalMs = 0L
 
         for (r in all) {
             totalKm += r.km()
-            totalMs += r.durationMs()
             ridesBody.addView(rideRow(r), marginTop(-1, -2, 8))
         }
-        weekText.text = String.format(Locale.ROOT, "%d rides · %.0f km", all.size, totalKm)
+        weekText.text = if (all.isEmpty()) "No rides recorded" else
+            String.format(Locale.ROOT, "%d rides · %.0f km", all.size, totalKm)
     }
 
     private fun rideRow(r: RideTracker.Ride): View {
         val row = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = ripple(round(HERO, 14, HERO_LINE))
+            background = ripple(round(HERO, CARD_RADIUS, HERO_LINE))
             isClickable = true
             setOnClickListener { showRideSummary(r) }
         }
@@ -1096,12 +1055,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, dp(8), 0)
         }
-        val top = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-        val dateStr = SimpleDateFormat("EEE, d MMM", Locale.ROOT).format(Date(r.start))
-        val timeStr = SimpleDateFormat(" · HH:mm", Locale.ROOT).format(Date(r.start))
-        top.addView(text(dateStr, 13, TEXT, body(600)))
-        top.addView(text(timeStr, 11, MUTED, Typeface.MONOSPACE))
-        texts.addView(top)
+        val dateStr = SimpleDateFormat("EEE, d MMM · HH:mm", Locale.ROOT).format(Date(r.start))
+        texts.addView(text(dateStr, 13, TEXT, body(600)))
 
         val sub = String.format(
             Locale.ROOT,
@@ -1121,35 +1076,27 @@ class MainActivity : Activity() {
     // TAB 2: ANALYTICS (PERFORMANCE CHARTS & BENCHMARKS)
     // =====================================================================================
     private fun buildAnalytics(root: LinearLayout) {
-        val top = hbox().apply { gravity = Gravity.BOTTOM }
-        val id = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text("TVS Raider 125", 10, MUTED, Typeface.MONOSPACE))
-            addView(text("Analytics", 26, TEXT, display(700)))
-        }
-        top.addView(id, LinearLayout.LayoutParams(0, -2, 1f))
-
         anRecording = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(4), dp(10), dp(4))
-            background = round(BAR, 99, BAR_LINE)
-            val redDot = View(this@MainActivity).apply { background = round(BAD, 99, 0) }
+            background = round(BAR, PILL_RADIUS, BAR_LINE)
+            val redDot = View(this@MainActivity).apply { background = round(BAD, PILL_RADIUS, 0) }
             addView(redDot, LinearLayout.LayoutParams(dp(7), dp(7)))
             addView(text("Recording", 10, BAD, Typeface.MONOSPACE).apply { setPadding(dp(6), 0, 0, 0) })
             visibility = View.GONE
         }
-        top.addView(anRecording)
-        root.addView(top)
+        root.addView(anRecording, LinearLayout.LayoutParams(-2, -2))
 
         // Time Horizon Pill Selector (Week, Month, Year, All)
         val seg = hbox().apply {
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = round(0xFF080A0D.toInt(), 12, BAR_LINE)
+            background = round(LOG_BG, PILL_RADIUS, BAR_LINE)
         }
         for (i in PERIODS.indices) {
             val p = i
             val t = text(PERIODS[i], 12, SUB, Typeface.MONOSPACE).apply {
                 gravity = Gravity.CENTER
+                minimumHeight = dp(TOUCH_TARGET)
                 isClickable = true
                 setOnClickListener {
                     period = p
@@ -1157,7 +1104,7 @@ class MainActivity : Activity() {
                     refreshAnalytics()
                 }
             }
-            seg.addView(t, LinearLayout.LayoutParams(0, dp(34), 1f))
+            seg.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
             periodTabs.add(t)
         }
         root.addView(seg, marginTop(-1, -2, 12))
@@ -1167,13 +1114,13 @@ class MainActivity : Activity() {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = round(HERO, 16, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
         val heroHead = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
         anHeroLabel = text("DISTANCE · LAST 7 DAYS", 10, MUTED, Typeface.MONOSPACE)
         heroHead.addView(anHeroLabel, LinearLayout.LayoutParams(0, -2, 1f))
         anTrend = text("+8% vs prev", 10, OK, Typeface.MONOSPACE).apply {
-            background = round(0x2B22C55E.toInt(), 99, 0)
+            background = round(SELECTED, PILL_RADIUS, 0)
             setPadding(dp(8), dp(2), dp(8), dp(2))
         }
         heroHead.addView(anTrend)
@@ -1223,7 +1170,7 @@ class MainActivity : Activity() {
         val chartCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = round(HERO, 16, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
         chartCard.addView(text("DISTANCE ACTIVITY", 10, MUTED, Typeface.MONOSPACE))
         anChart = BarChart()
@@ -1263,8 +1210,9 @@ class MainActivity : Activity() {
         for (i in periodTabs.indices) {
             val on = i == period
             val t = periodTabs[i]
-            t.background = if (on) round(SELECTED, 8, 0) else null
-            t.setTextColor(if (on) ACCENT else MUTED)
+            t.isSelected = on
+            t.background = ripple(round(if (on) PRIMARY else Color.TRANSPARENT, PILL_RADIUS, 0))
+            t.setTextColor(if (on) ON_ACCENT else MUTED)
             t.typeface = Typeface.MONOSPACE
         }
     }
@@ -1403,7 +1351,7 @@ class MainActivity : Activity() {
         val banner = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = round(HERO, 14, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
         banner.addView(iconTile(LineIcon.BLUETOOTH, 32, 8, SELECTED, ACCENT))
         val bTexts = LinearLayout(this).apply {
@@ -1415,7 +1363,7 @@ class MainActivity : Activity() {
         }
         banner.addView(bTexts, LinearLayout.LayoutParams(0, -2, 1f))
         val liveChip = text("LIVE STREAM", 9, ACCENT, Typeface.MONOSPACE).apply {
-            background = round(SELECTED, 99, 0)
+            background = round(SELECTED, PILL_RADIUS, 0)
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         banner.addView(liveChip)
@@ -1426,19 +1374,11 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(14), 0, dp(4))
         }
-        val titleGroup = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
-        titleGroup.addView(text("LOGS", 22, TEXT, display(700)).apply { letterSpacing = 0.04f })
-        val debugBadge = text("DEBUG", 9, ACCENT, Typeface.MONOSPACE).apply {
-            background = round(SELECTED, 4, 0)
-            setPadding(dp(6), dp(2), dp(6), dp(2))
-        }
-        titleGroup.addView(debugBadge, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(8), 0, 0, 0) })
-        head.addView(titleGroup, LinearLayout.LayoutParams(0, -2, 1f))
-
         val clear = hbox().apply {
+            minimumHeight = dp(TOUCH_TARGET)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(6), dp(14), dp(6))
-            background = ripple(round(SELECTED, 99, 0))
+            background = ripple(round(SELECTED, PILL_RADIUS, 0))
             isClickable = true
             setOnClickListener {
                 BikeService.clearScreen()
@@ -1447,11 +1387,12 @@ class MainActivity : Activity() {
         }
         clear.addView(LineIcon(this, LineIcon.TRASH, MUTED), LinearLayout.LayoutParams(dp(14), dp(14)))
         clear.addView(text("Clear", 11, TEXT, body(600)).apply { setPadding(dp(6), 0, 0, 0) })
+        val note = text("Live, from when the app started. To save or share the log, see Settings > Developer options.", 12, SUB, body(400)).apply {
+            setPadding(0, 0, dp(10), 0)
+        }
+        head.addView(note, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(clear)
         root.addView(head)
-
-        val note = text("Live, from when the app started. To save or share the log, see Settings > Developer options.", 12, SUB, body(400))
-        root.addView(note)
 
         // Category Filter Chips
         val chips = hbox().apply { setPadding(0, dp(8), 0, dp(6)) }
@@ -1459,7 +1400,8 @@ class MainActivity : Activity() {
             val f = i
             val c = text(FILTERS[i], 11, SUB, Typeface.MONOSPACE).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                minimumHeight = dp(TOUCH_TARGET)
+                setPadding(dp(3), dp(6), dp(3), dp(6))
                 isClickable = true
                 setOnClickListener {
                     logFilter = f
@@ -1467,8 +1409,8 @@ class MainActivity : Activity() {
                     updateLog(true)
                 }
             }
-            val lp = LinearLayout.LayoutParams(-2, -2)
-            if (i > 0) lp.setMargins(dp(6), 0, 0, 0)
+            val lp = LinearLayout.LayoutParams(0, -1, 1f)
+            if (i > 0) lp.marginStart = dp(4)
             chips.addView(c, lp)
             filterChips.add(c)
         }
@@ -1478,18 +1420,18 @@ class MainActivity : Activity() {
         // Terminal Log Console Bento Box
         val terminalCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = round(HERO, 14, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
 
         // Terminal Chrome Bar
         val chrome = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = round(0xFF192028.toInt(), 14, 0)
+            background = round(PILL, CONTROL_RADIUS, 0)
         }
-        val dot1 = View(this).apply { background = round(OK, 99, 0) }
-        val dot2 = View(this).apply { background = round(WARN, 99, 0) }
-        val dot3 = View(this).apply { background = round(MUTED, 99, 0) }
+        val dot1 = View(this).apply { background = round(OK, PILL_RADIUS, 0) }
+        val dot2 = View(this).apply { background = round(WARN, PILL_RADIUS, 0) }
+        val dot3 = View(this).apply { background = round(MUTED, PILL_RADIUS, 0) }
         chrome.addView(dot1, LinearLayout.LayoutParams(dp(8), dp(8)))
         chrome.addView(dot2, LinearLayout.LayoutParams(dp(8), dp(8)).apply { setMargins(dp(4), 0, 0, 0) })
         chrome.addView(dot3, LinearLayout.LayoutParams(dp(8), dp(8)).apply { setMargins(dp(4), 0, 0, 0) })
@@ -1506,6 +1448,7 @@ class MainActivity : Activity() {
             setLineSpacing(dp(2).toFloat(), 1f)
         }
         logScroll = ScrollView(this).apply {
+            isNestedScrollingEnabled = true
             setPadding(dp(14), dp(12), dp(14), dp(12))
             clipToPadding = false
             background = round(LOG_BG, 0, 0)
@@ -1521,7 +1464,8 @@ class MainActivity : Activity() {
         for (i in filterChips.indices) {
             val on = i == logFilter
             val c = filterChips[i]
-            c.background = if (on) round(ACCENT, 99, 0) else round(BAR, 99, BAR_LINE)
+            c.isSelected = on
+            c.background = ripple(if (on) round(PRIMARY, PILL_RADIUS, 0) else round(BAR, PILL_RADIUS, BAR_LINE))
             c.setTextColor(if (on) ON_ACCENT else SUB)
             c.typeface = Typeface.MONOSPACE
         }
@@ -1554,7 +1498,7 @@ class MainActivity : Activity() {
                 sb.setSpan(ForegroundColorSpan(color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
-        logView.text = sb
+        logView.text = if (sb.isEmpty()) "No log entries" else sb
     }
 
     // =====================================================================================
@@ -1562,20 +1506,6 @@ class MainActivity : Activity() {
     // =====================================================================================
     private fun buildSettings(root: LinearLayout) {
         val p = BikeService.prefs(this)
-        val top = hbox().apply { gravity = Gravity.BOTTOM }
-        val id = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text("TVS Raider", 10, MUTED, Typeface.MONOSPACE))
-            addView(text("Settings", 26, TEXT, display(700)))
-        }
-        top.addView(id, LinearLayout.LayoutParams(0, -2, 1f))
-        val fwBadge = text("FIRMWARE V2.4.9", 9, OK, Typeface.MONOSPACE).apply {
-            background = round(SELECTED, 99, 0)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-        }
-        top.addView(fwBadge)
-        root.addView(top)
-
         // Connected Bike Hero Card
         val bGroup = group(root, 12)
         val bRow = hbox().apply {
@@ -1596,7 +1526,7 @@ class MainActivity : Activity() {
         }
         val nameRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
         bikeTitle = text(BIKE_MODEL, 15, TEXT, body(600))
-        nameRow.addView(bikeTitle)
+        nameRow.addView(bikeTitle, LinearLayout.LayoutParams(0, -2, 1f))
         val btBadge = text("BT LE", 9, OK, Typeface.MONOSPACE).apply {
             background = round(SELECTED, 4, 0)
             setPadding(dp(4), dp(1), dp(4), dp(1))
@@ -1610,16 +1540,13 @@ class MainActivity : Activity() {
         }
         bikeAddr = text(p.getString("mac", "Not connected") ?: "Not connected", 11, MUTED, Typeface.MONOSPACE)
         addrRow.addView(bikeAddr)
-        val connDot = View(this).apply { background = round(OK, 99, 0) }
-        addrRow.addView(connDot, LinearLayout.LayoutParams(dp(6), dp(6)).apply { setMargins(dp(8), 0, 0, 0) })
-        addrRow.addView(text("Connected", 10, OK, Typeface.MONOSPACE).apply { setPadding(dp(4), 0, 0, 0) })
         bTexts.addView(addrRow)
         bRow.addView(bTexts, LinearLayout.LayoutParams(0, -2, 1f))
 
         bikeBtn = text("Change", 11, TEXT, Typeface.MONOSPACE).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            background = ripple(round(SELECTED, 99, 0))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = ripple(round(SELECTED, PILL_RADIUS, 0))
         }
         bRow.addView(bikeBtn)
         bGroup.addView(bRow)
@@ -1688,13 +1615,13 @@ class MainActivity : Activity() {
         }
         val seg = hbox().apply {
             setPadding(dp(3), dp(3), dp(3), dp(3))
-            background = round(0xFF080A0D.toInt(), 12, BAR_LINE)
+            background = round(LOG_BG, PILL_RADIUS, BAR_LINE)
         }
-        val themeTabs = ArrayList<TextView>()
         for (i in THEMES.indices) {
             val tName = THEMES[i]
             val tv = text(tName.replaceFirstChar { it.uppercase() }, 11, SUB, Typeface.MONOSPACE).apply {
                 gravity = Gravity.CENTER
+                minimumHeight = dp(TOUCH_TARGET)
                 isClickable = true
                 setOnClickListener {
                     p.edit().putString("theme", tName).apply()
@@ -1703,10 +1630,10 @@ class MainActivity : Activity() {
                 }
             }
             val active = tName == p.getString("theme", "dark")
-            tv.background = if (active) round(SELECTED, 8, 0) else null
-            tv.setTextColor(if (active) ACCENT else MUTED)
-            seg.addView(tv, LinearLayout.LayoutParams(0, dp(32), 1f))
-            themeTabs.add(tv)
+            tv.isSelected = active
+            tv.background = ripple(round(if (active) PRIMARY else Color.TRANSPARENT, PILL_RADIUS, 0))
+            tv.setTextColor(if (active) ON_ACCENT else MUTED)
+            seg.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
         }
         box.addView(seg)
         g.addView(box)
@@ -1726,13 +1653,13 @@ class MainActivity : Activity() {
     }
 
     private fun showDeveloperInfo() {
-        Sheet("TVS Raider Navigations", "Advanced Bluetooth SmartXonnect telemetry & HUD bridge.\n\nDeveloped by: Heshan\nTarget Bike: TVS Raider 125\nTheme: Obsidian Telemetry")
+        Sheet("TVS Raider Navigations", "Advanced Bluetooth SmartXonnect telemetry & HUD bridge.\n\nDeveloped by: Heshan\nTarget Bike: TVS Raider 125\nTheme: Raider")
             .button("Close", 1, null)
             .show()
     }
 
     // =====================================================================================
-    // RIDE SUMMARY TELEMETRY MODAL (MATCHING ride_summary_telemetry_modal)
+    // RIDE SUMMARY
     // =====================================================================================
     private fun showRideSummary(r: RideTracker.Ride) {
         val sheet = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
@@ -1740,12 +1667,12 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(24))
-            background = round(HERO, 24, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
 
-        // Drag handle
-        val handle = View(this).apply { background = round(0xFF37393D.toInt(), 99, 0) }
-        val hlp = LinearLayout.LayoutParams(dp(48), dp(5)).apply {
+        // Sheet divider
+        val handle = View(this).apply { background = round(FAINT, PILL_RADIUS, 0) }
+        val hlp = LinearLayout.LayoutParams(dp(40), dp(4)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setMargins(0, 0, 0, dp(14))
         }
@@ -1754,6 +1681,7 @@ class MainActivity : Activity() {
         // Top Navigation Header
         val navRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
         val backBtn = hbox().apply {
+            minimumHeight = dp(TOUCH_TARGET)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(4), dp(10), dp(4))
             background = round(SELECTED, 8, 0)
@@ -1765,6 +1693,7 @@ class MainActivity : Activity() {
         navRow.addView(backBtn, LinearLayout.LayoutParams(0, -2, 1f))
 
         val btnShare = FrameLayout(this).apply {
+            contentDescription = "Share ride"
             background = round(SELECTED, 8, 0)
             addView(LineIcon(this@MainActivity, LineIcon.SHARE, TEXT), FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER))
             isClickable = true
@@ -1776,7 +1705,7 @@ class MainActivity : Activity() {
                 startActivity(Intent.createChooser(send, "Share Ride"))
             }
         }
-        navRow.addView(btnShare, LinearLayout.LayoutParams(dp(36), dp(36)))
+        navRow.addView(btnShare, LinearLayout.LayoutParams(dp(TOUCH_TARGET), dp(TOUCH_TARGET)).apply { marginStart = dp(8) })
 
         root.addView(navRow)
 
@@ -1802,7 +1731,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = round(0xFF192028.toInt(), 14, 0)
+            background = round(PILL, CONTROL_RADIUS, 0)
         }
         val distCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1839,7 +1768,7 @@ class MainActivity : Activity() {
         val avgTile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = round(0xFF192028.toInt(), 12, 0)
+            background = round(PILL, CONTROL_RADIUS, 0)
             val h = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
             h.addView(text("AVG SPEED", 10, MUTED, Typeface.MONOSPACE), LinearLayout.LayoutParams(0, -2, 1f))
             h.addView(LineIcon(this@MainActivity, LineIcon.SPEED, MUTED), LinearLayout.LayoutParams(dp(14), dp(14)))
@@ -1853,7 +1782,7 @@ class MainActivity : Activity() {
         val topTile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = round(0xFF192028.toInt(), 12, 0)
+            background = round(PILL, CONTROL_RADIUS, 0)
             val h = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
             h.addView(text("MAX SPEED", 10, WARN, Typeface.MONOSPACE), LinearLayout.LayoutParams(0, -2, 1f))
             h.addView(LineIcon(this@MainActivity, LineIcon.BOLT, WARN), LinearLayout.LayoutParams(dp(14), dp(14)))
@@ -1865,13 +1794,8 @@ class MainActivity : Activity() {
         mRow.addView(topTile, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(8), 0, 0, 0) })
         root.addView(mRow, marginTop(-1, -2, 8))
 
-        sheet.setContentView(root)
-        sheet.window?.apply {
-            setBackgroundDrawable(ColorDrawable(0))
-            setLayout(resources.displayMetrics.widthPixels - dp(24), ViewGroup.LayoutParams.WRAP_CONTENT)
-            setDimAmount(0.7f)
-        }
-        sheet.show()
+        setDialogContent(sheet, root)
+        showDialog(sheet, Gravity.BOTTOM)
     }
 
     // =====================================================================================
@@ -1922,6 +1846,7 @@ class MainActivity : Activity() {
         val sheet = Sheet("Select your TVS Raider", "Ensure bike ignition is ON. Select your Raider from the list:")
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val listScroll = ScrollView(this).apply {
+            isNestedScrollingEnabled = true
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(list, ViewGroup.LayoutParams(-1, -2))
@@ -1951,7 +1876,10 @@ class MainActivity : Activity() {
                 h.post {
                     val isNew = !found.containsKey(r.device.address)
                     found[r.device.address] = r
-                    if (isNew) relist.run()
+                    if (isNew) {
+                        sheet.message.text = "Select your Raider from the list."
+                        relist.run()
+                    }
                 }
             }
         }
@@ -1961,10 +1889,12 @@ class MainActivity : Activity() {
                 scanning = false
                 try { scanner.stopScan(cb) } catch (ignored: Exception) {}
                 sheet.spinner.visibility = View.GONE
+                if (found.isEmpty()) sheet.message.text = "No bikes found. Ensure bike ignition is ON."
             }
         }
         stopRef[0] = stopScan
         sheet.spinner.visibility = View.VISIBLE
+        sheet.message.text = "Scanning for nearby bikes. Ensure bike ignition is ON."
 
         sheet.button("Cancel", 0) { stopScan.run() }
         sheet.dialog.setOnDismissListener { stopScan.run() }
@@ -1986,7 +1916,7 @@ class MainActivity : Activity() {
         val row = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = ripple(round(0xFF192028.toInt(), 12, BAR_LINE))
+            background = ripple(round(PILL, CONTROL_RADIUS, BAR_LINE))
             isClickable = true
         }
         val isBike = looksLikeBike(r)
@@ -2040,13 +1970,15 @@ class MainActivity : Activity() {
         val sheet = Sheet("Set Bike Bluetooth Address", "Enter Bluetooth MAC manually (e.g. AA:BB:CC:DD:EE:FF)")
         val e = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setSingleLine(true)
+            minimumHeight = dp(TOUCH_TARGET)
             setText(p.getString("mac", ""))
             hint = "AA:BB:CC:DD:EE:FF"
             setHintTextColor(MUTED)
             setTextColor(TEXT)
             textSize = 15f
             typeface = Typeface.MONOSPACE
-            background = round(PILL, 12, BAR_LINE)
+            background = round(PILL, CONTROL_RADIUS, BAR_LINE)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         sheet.content.addView(e, marginTop(-1, -2, 14))
@@ -2178,7 +2110,6 @@ class MainActivity : Activity() {
             updateStatus()
             updateHero()
             updateHomeTiles()
-            topClock.text = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date())
             if (tab == TAB_OVERVIEW) updateBike()
             if (tab == TAB_LOG) updateLog(false)
             h.postDelayed(this, 1000)
@@ -2190,24 +2121,24 @@ class MainActivity : Activity() {
         val ready = s != null && s.isReady()
         val active = s != null && s.isActive()
 
-        pillDot.background = round(if (ready) OK else if (active) WARN else FAINT, 99, 0)
+        pillDot.background = round(if (ready) OK else if (active) WARN else FAINT, PILL_RADIUS, 0)
         pillText.text = if (ready) "Raider connected" else if (active) "Connecting..." else "Not connected"
         pillText.setTextColor(if (ready) OK else if (active) WARN else MUTED)
 
-        topBleIcon.setColor(if (ready) OK else if (active) WARN else FAINT)
+        topBleIcon.setColor(if (ready) OK else if (active) WARN else MUTED)
 
         primaryBtn.text = if (active) "Disconnect" else "Connect"
-        primaryBtnDot.background = round(if (active) BAD else OK, 99, 0)
+        primaryBtnDot.background = round(if (active) BAD else OK, PILL_RADIUS, 0)
     }
 
     private fun updateHero() {
         val nav = MapsListener.current
         if (nav == null) {
             arrow.setPicto(-1)
-            distView.text = "--"
+            distView.text = ""
             distUnit.text = ""
-            instrView.text = "Navigation standby"
-            roadView.text = "Start route in Google Maps"
+            instrView.text = "Start route in Google Maps"
+            roadView.text = ""
             dispatchStatus.text = "CLUSTER READY FOR ROUTE"
             statusTitle.text = "Navigation standby"
             timeLeftView.text = "--"
@@ -2216,9 +2147,10 @@ class MainActivity : Activity() {
             return
         }
         arrow.setPicto(nav.picto)
-        arrow.setColors(ON_ACCENT, ARROW_DIM)
 
-        dispatchStatus.text = "SENDING TO THE CLUSTER"
+        dispatchStatus.text = if (BikeService.instance?.isReady() == true &&
+            BikeService.prefs(this).getBoolean("mirrorNav", true)
+        ) "SENDING TO THE CLUSTER" else "GOOGLE MAPS NAVIGATION"
         statusTitle.text = "On the way"
 
         val dNext = nav.distNextM
@@ -2246,9 +2178,9 @@ class MainActivity : Activity() {
         paintFuel(homeFuelSegs, bars)
         homeFuelText.text = if (bars >= 0) "$bars / 5" else "--"
         val ml = BikeFrames.avgKmL
-        homeMileage.text = if (ml > 0) ml.toString() else "58"
+        homeMileage.text = if (ml > 0) ml.toString() else "--"
         val bv = BikeFrames.batteryTenths
-        homeBattery.text = if (bv > 0) BikeFrames.tenthsText(bv) else "12.1"
+        homeBattery.text = if (bv > 0) BikeFrames.tenthsText(bv) else "--"
     }
 
     private fun updateSettings() {
@@ -2288,7 +2220,7 @@ class MainActivity : Activity() {
         typeface = tf
     }
 
-    private fun sectionLabel(s: String): TextView = text(s, 10, MUTED, Typeface.MONOSPACE).apply {
+    private fun sectionLabel(s: String): TextView = text(s, 12, TEXT2, body(600)).apply {
         letterSpacing = 0.08f
         setPadding(dp(4), dp(16), dp(4), dp(6))
     }
@@ -2296,7 +2228,7 @@ class MainActivity : Activity() {
     private fun group(root: LinearLayout, topMarginDp: Int = 10): LinearLayout {
         val g = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = round(HERO, 16, HERO_LINE)
+            background = round(HERO, CARD_RADIUS, HERO_LINE)
         }
         root.addView(g, marginTop(-1, -2, topMarginDp))
         return g
@@ -2372,7 +2304,6 @@ class MainActivity : Activity() {
             p.edit().putBoolean(key, t.on).apply()
             cb?.invoke(t.on)
         }
-        t.setOnClickListener(flip)
         row.setOnClickListener(flip)
         row.addView(t, LinearLayout.LayoutParams(dp(48), dp(28)))
         g.addView(row)
@@ -2392,36 +2323,42 @@ class MainActivity : Activity() {
         val p = BikeService.prefs(this)
         val row = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(62), 0, dp(16), dp(10))
+            setPadding(dp(GUTTER), 0, dp(GUTTER), dp(10))
         }
         row.addView(text(title, 12, SUB, Typeface.MONOSPACE), LinearLayout.LayoutParams(0, -2, 1f))
         val value = text("", 13, TEXT, Typeface.MONOSPACE).apply { gravity = Gravity.CENTER }
         var v = Math.max(min, Math.min(max, p.getInt(key, def)))
-        val show = Runnable {
-            value.text = if (unit != null) "$v$unit" else "$v" + if (v == 1) " bar" else " bars"
-        }
-        show.run()
         val minus = stepButton("−")
         val plus = stepButton("+")
+        fun showValue() {
+            value.text = if (unit != null) "$v$unit" else "$v" + if (v == 1) " bar" else " bars"
+            minus.isEnabled = v > min
+            plus.isEnabled = v < max
+            minus.alpha = if (minus.isEnabled) 1f else 0.55f
+            plus.alpha = if (plus.isEnabled) 1f else 0.55f
+        }
+        showValue()
         val change = View.OnClickListener { btn ->
             val nv = Math.max(min, Math.min(max, v + if (btn == plus) step else -step))
             if (nv != v) {
                 v = nv
                 p.edit().putInt(key, nv).apply()
-                show.run()
+                showValue()
             }
         }
+        minus.contentDescription = "Decrease ${title.lowercase(Locale.ROOT)}"
+        plus.contentDescription = "Increase ${title.lowercase(Locale.ROOT)}"
         minus.setOnClickListener(change)
         plus.setOnClickListener(change)
-        row.addView(minus, LinearLayout.LayoutParams(dp(30), dp(30)))
+        row.addView(minus, LinearLayout.LayoutParams(dp(TOUCH_TARGET), dp(TOUCH_TARGET)))
         row.addView(value, LinearLayout.LayoutParams(dp(68), -2))
-        row.addView(plus, LinearLayout.LayoutParams(dp(30), dp(30)))
+        row.addView(plus, LinearLayout.LayoutParams(dp(TOUCH_TARGET), dp(TOUCH_TARGET)))
         g.addView(row)
     }
 
     private fun stepButton(s: String): TextView = text(s, 16, TEXT, body(600)).apply {
         gravity = Gravity.CENTER
-        background = ripple(round(SELECTED, 99, 0))
+        background = ripple(round(SELECTED, PILL_RADIUS, 0))
         isClickable = true
     }
 
@@ -2450,8 +2387,6 @@ class MainActivity : Activity() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val r = RectF()
 
-        init { isClickable = true }
-
         fun set(v: Boolean) {
             on = v
             invalidate()
@@ -2462,7 +2397,7 @@ class MainActivity : Activity() {
             val hh = height.toFloat()
             val pad = dp(2).toFloat()
             val knob = hh - 2 * pad
-            paint.color = if (on) ACCENT else TOGGLE_OFF
+            paint.color = if (on) PRIMARY else TOGGLE_OFF
             r.set(0f, 0f, w, hh)
             c.drawRoundRect(r, hh / 2f, hh / 2f, paint)
             paint.color = if (on) ON_ACCENT else KNOB_OFF
@@ -2473,8 +2408,8 @@ class MainActivity : Activity() {
 
     private inner class CheckRow(parent: LinearLayout, title: String, sub: String, action: Runnable) {
         val badge = FrameLayout(this@MainActivity)
-        val tick = LineIcon(this@MainActivity, LineIcon.CHECK, ON_ACCENT)
-        val bang = text("!", 13, ON_WARN, body(700)).apply { gravity = Gravity.CENTER }
+        val tick = LineIcon(this@MainActivity, LineIcon.CHECK, if (darkNow) ON_ACCENT else Color.WHITE)
+        val bang = text("!", 13, if (darkNow) ON_WARN else Color.WHITE, body(700)).apply { gravity = Gravity.CENTER }
         val fix: TextView
 
         init {
@@ -2495,19 +2430,40 @@ class MainActivity : Activity() {
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
             fix = text("Fix", 12, WARN, Typeface.MONOSPACE).apply {
                 gravity = Gravity.CENTER
-                background = ripple(round(WARN_BG, 99, 0))
+                background = ripple(round(WARN_BG, PILL_RADIUS, 0))
                 isClickable = true
                 setOnClickListener { action.run() }
             }
-            row.addView(fix, LinearLayout.LayoutParams(dp(52), dp(30)))
+            row.addView(fix, LinearLayout.LayoutParams(dp(52), dp(TOUCH_TARGET)))
             parent.addView(row)
         }
 
         fun set(ok: Boolean) {
-            badge.background = round(if (ok) OK else WARN, 99, 0)
+            badge.background = round(if (ok) OK else WARN, PILL_RADIUS, 0)
             tick.visibility = if (ok) View.VISIBLE else View.GONE
             bang.visibility = if (ok) View.GONE else View.VISIBLE
             fix.visibility = if (ok) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun setDialogContent(dialog: Dialog, body: LinearLayout) {
+        dialog.setContentView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(body, ViewGroup.LayoutParams(-1, -2))
+        })
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.55f)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+    }
+
+    private fun showDialog(dialog: Dialog, gravity: Int) {
+        dialog.show()
+        dialog.window?.apply {
+            setGravity(gravity)
+            setLayout(minOf(resources.displayMetrics.widthPixels - dp(2 * GUTTER), dp(520)), -2)
         }
     }
 
@@ -2523,7 +2479,7 @@ class MainActivity : Activity() {
             val box = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(22), dp(20), dp(22), dp(18))
-                background = round(HERO, 20, HERO_LINE)
+                background = round(HERO, CARD_RADIUS, HERO_LINE)
             }
             val head = hbox().apply { gravity = Gravity.CENTER_VERTICAL }
             title = text(titleText, 18, TEXT, display(700))
@@ -2550,22 +2506,18 @@ class MainActivity : Activity() {
             }
             box.addView(buttons)
 
-            dialog.setContentView(box)
-            dialog.window?.apply {
-                setBackgroundDrawable(ColorDrawable(0))
-                setLayout(resources.displayMetrics.widthPixels - dp(32), ViewGroup.LayoutParams.WRAP_CONTENT)
-                setDimAmount(0.7f)
-            }
+            setDialogContent(dialog, box)
         }
 
         fun button(text: String, kind: Int, action: Runnable?): Sheet {
             val b = text(text, 13, if (kind == 0) TEXT else if (kind == 2) RED_TEXT else ON_ACCENT, body(600)).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(18), 0, dp(18), 0)
+                minimumHeight = dp(TOUCH_TARGET)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
                 background = ripple(
-                    if (kind == 1) round(ACCENT, 99, 0)
-                    else if (kind == 2) round(RED_BG, 99, RED_LINE)
-                    else round(SELECTED, 99, 0)
+                    if (kind == 1) round(PRIMARY, PILL_RADIUS, 0)
+                    else if (kind == 2) round(RED_BG, PILL_RADIUS, RED_LINE)
+                    else round(SELECTED, PILL_RADIUS, 0)
                 )
                 isClickable = true
                 setOnClickListener {
@@ -2573,14 +2525,14 @@ class MainActivity : Activity() {
                     action?.run()
                 }
             }
-            val lp = LinearLayout.LayoutParams(-2, dp(38))
+            val lp = LinearLayout.LayoutParams(0, -2, 1f)
             if (buttons.childCount > 0) lp.setMargins(dp(10), 0, 0, 0)
             buttons.addView(b, lp)
             return this
         }
 
         fun show(): Sheet {
-            dialog.show()
+            showDialog(dialog, Gravity.CENTER)
             return this
         }
     }
