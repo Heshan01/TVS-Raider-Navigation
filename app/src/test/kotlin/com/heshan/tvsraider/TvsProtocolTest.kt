@@ -13,6 +13,25 @@ import java.util.TimeZone
  */
 class TvsProtocolTest {
 
+    @Test
+    fun callerAndMessageUseSeparateCommandsAndFixedLength() {
+        assertArrayEquals(
+            parseHex("5B 43 41 6D 6D 61 00 00 00 00 00 00 00 00 00 00 00 00 00 FF"),
+            TvsProtocol.callerFrame("Amma")
+        )
+        assertArrayEquals(
+            parseHex("5B 53 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 FF"),
+            TvsProtocol.messageFrame("1234567890123456789")
+        )
+    }
+
+    @Test
+    fun musicMetadataUsesBoundedFieldsAndTerminators() {
+        val (title, artist) = TvsProtocol.musicFrames("12345678901234567", "AB")
+        assertArrayEquals(parseHex("5B 62 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 FF 00"), title)
+        assertArrayEquals(parseHex("5B 65 41 42 FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"), artist)
+    }
+
     private fun parseHex(hex: String): ByteArray {
         val clean = hex.replace(" ", "").trim()
         val len = clean.length

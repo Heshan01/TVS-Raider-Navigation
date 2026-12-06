@@ -823,6 +823,13 @@ class BikeService : Service() {
         }
     }
 
+    // Notification listener callbacks and its polling handler run on the main looper.
+    fun sendPhoneFrames(vararg frames: ByteArray): Boolean {
+        if (!ready || ops.size + frames.size > 4) return false
+        for (frame in frames) enqueueWrite(frame, logHex = false)
+        return true
+    }
+
     fun stopNav() {
         h.post {
             lastNav = null

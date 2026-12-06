@@ -58,7 +58,7 @@
 
 | Permission | Purpose |
 |---|---|
-| `BIND_NOTIFICATION_LISTENER_SERVICE` | To read Google Maps navigation notifications. |
+| `BIND_NOTIFICATION_LISTENER_SERVICE` | Reads Google Maps turns and enables optional call, message, and music display. |
 | `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT` | To discover and connect to the TVS Raider over Bluetooth LE (Android 12+). |
 | `BLUETOOTH`, `BLUETOOTH_ADMIN`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | Bluetooth connectivity on Android 9–11. |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Maintains Bluetooth link alive while riding with screen off. |
@@ -141,6 +141,14 @@ The APK will be generated at:
 4. Tap **Find bike** (Search icon).
 5. Select your bike (marked with a star `★ TVS RAIDER...`).
 6. Start navigation in **Google Maps** — turns will immediately appear on your bike's cluster!
+
+### Calls, messages, and now playing
+
+Enable **Notification access** under **Settings → Setup & permissions**, then choose the features you want under **Settings → Cluster notifications**. The switches start off. Call alerts use the incoming-call notification, message alerts show the sender when available, and Now playing uses the active Android media session. Message bodies and mirrored metadata are kept out of diagnostic logs.
+
+Display support depends on the cluster firmware. Music sends track and artist metadata. Audio playback and call handling stay with the phone and its connected audio devices.
+
+Frame layouts are based on the [SmartXonnect protocol reference](https://github.com/athulkrishna2015/TVSRideCompanion/blob/main/docs/PROTOCOL.md). SMS and music display still require verification on Raider hardware.
 
 ---
 

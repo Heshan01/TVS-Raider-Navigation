@@ -37,16 +37,32 @@ class MapsListener : NotificationListenerService() {
     }
 
     private val h = Handler(Looper.getMainLooper())
+    private val clusterNotifications = ClusterNotifications(this, h)
     private var pending: TvsProtocol.Nav? = null
     private val flush = Runnable { flushPending() }
 
     override fun onListenerConnected() {
         BikeService.initLog(this)
         BikeService.log("Notification reader connected")
+        clusterNotifications.start()
+    }
+
+    override fun onListenerDisconnected() {
+        clusterNotifications.stop()
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        clusterNotifications.stop()
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn == null || MAPS != sbn.packageName) return
+        if (sbn == null) return
+        if (MAPS != sbn.packageName) {
+            clusterNotifications.messagePosted(sbn)
+            return
+        }
         val n = sbn.notification ?: return
         if ((n.flags and Notification.FLAG_ONGOING_EVENT) == 0) return
         if (n.contentIntent != null) tripIntent = n.contentIntent
@@ -86,7 +102,11 @@ class MapsListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        if (sbn == null || MAPS != sbn.packageName) return
+        if (sbn == null) return
+        if (MAPS != sbn.packageName) {
+            clusterNotifications.messageRemoved(sbn)
+            return
+        }
         val n = sbn.notification ?: return
         if ((n.flags and Notification.FLAG_ONGOING_EVENT) == 0) return
         h.removeCallbacks(flush)
