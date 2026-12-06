@@ -13,7 +13,7 @@ import org.json.JSONException
 class RideDb private constructor(private val app: Context) : SQLiteOpenHelper(app, "rides.db", null, VERSION) {
     companion object {
         const val T = "rides"
-        private const val VERSION = 1
+        private const val VERSION = 4
         const val OLD_KEY = "rides"
 
         @Volatile private var inst: RideDb? = null
@@ -41,6 +41,8 @@ class RideDb private constructor(private val app: Context) : SQLiteOpenHelper(ap
             v.put("speed_km", r.speedKm)
             v.put("km", r.km())
             v.put("avg_kml", Math.max(0, r.avgKmL))
+            v.put("speed_trace", r.speedTrace.joinToString(","))
+            v.put("engine_stats", RideStore.engineJson(r.engine).toString())
             return v
         }
     }
@@ -59,14 +61,26 @@ class RideDb private constructor(private val app: Context) : SQLiteOpenHelper(ap
                     "moving_ms INTEGER NOT NULL," +
                     "speed_km REAL NOT NULL," +
                     "km REAL NOT NULL," +
-                    "avg_kml INTEGER NOT NULL DEFAULT 0)"
+                    "avg_kml INTEGER NOT NULL DEFAULT 0," +
+                    "speed_trace TEXT NOT NULL DEFAULT ''," +
+                    "engine_stats TEXT NOT NULL DEFAULT '{}')"
         )
         db.execSQL("CREATE INDEX rides_start ON $T (start_ms)")
+        createRecords(db)
         importOld(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
-        // Upgrade migrations
+        if (from < 2) db.execSQL("ALTER TABLE $T ADD COLUMN speed_trace TEXT NOT NULL DEFAULT ''")
+        if (from < 3) createRecords(db)
+        if (from < 4) db.execSQL("ALTER TABLE $T ADD COLUMN engine_stats TEXT NOT NULL DEFAULT '{}'")
+    }
+
+    private fun createRecords(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE bike_records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, date TEXT NOT NULL," +
+                "note TEXT NOT NULL, litres REAL NOT NULL, amount REAL NOT NULL, next_service TEXT NOT NULL)"
+        )
     }
 
     private fun importOld(db: SQLiteDatabase) {

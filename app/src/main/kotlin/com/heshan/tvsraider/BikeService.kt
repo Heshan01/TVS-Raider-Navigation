@@ -15,8 +15,10 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -28,6 +30,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
@@ -310,10 +313,25 @@ class BikeService : Service() {
     private lateinit var rides: RideTracker
     private var rideSavedAt: Long = 0
     private var speedArmed = true
+    private var rpmArmed = true
+    private var caller: String? = null
+    private var callerSentAt = 0L
     private var failCount = 0
     private var bgConnect = false
     private var lastStatusAt: Long = 0
     private var mtuWatchdog: Runnable? = null
+    private var discoveryWatchdog: Runnable? = null
+    private val retry = Runnable { connect() }
+    private val adapterState = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED || !wantConnected) return
+            if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_ON && gatt == null) {
+                h.removeCallbacks(retry)
+                failCount = 0
+                connect()
+            }
+        }
+    }
 
     private val rideTick = object : Runnable {
         override fun run() {
@@ -339,6 +357,13 @@ class BikeService : Service() {
                 val first = lastStatusAt == 0L
                 lastStatusAt = now
                 enqueueWrite(TvsProtocol.phoneStatusFrame(phoneBatteryBars(), Calendar.getInstance()), first)
+            }
+            val ringing = caller
+            if (ringing != null && prefs(this@BikeService).getBoolean("callAlert", false) &&
+                !busy && ops.isEmpty() && now - callerSentAt >= 2500L
+            ) {
+                callerSentAt = now
+                enqueueWrite(TvsProtocol.callerFrame(ringing), false)
             }
             h.postDelayed(this, 100)
         }
@@ -379,6 +404,9 @@ class BikeService : Service() {
             rides.tick(System.currentTimeMillis())
         }
         h.postDelayed(rideTick, 10_000)
+        ContextCompat.registerReceiver(
+            this, adapterState, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED
+        )
     }
 
     private fun checkAlerts() {
@@ -396,6 +424,15 @@ class BikeService : Service() {
             }
         }
         val bars = BikeFrames.fuelBars
+        val rpm = BikeFrames.rpm
+        val rpmLimit = p.getInt("rpmLimit", 5000)
+        if (!p.getBoolean("rpmAlert", false) || rpm < rpmLimit - 250) {
+            rpmArmed = true
+        } else if (rpmArmed && now - BikeFrames.engineAt < 3000 && rpm >= rpmLimit) {
+            rpmArmed = false
+            log("ALERT engine $rpm RPM (limit $rpmLimit)")
+            vibrate()
+        }
         if (p.getBoolean("fuelAlert", true) && bars >= 0) {
             val level = p.getInt("fuelLevel", 1)
             val warned = p.getBoolean("fuelWarned", false)
@@ -484,7 +521,8 @@ class BikeService : Service() {
     }
 
     override fun onDestroy() {
-        h.removeCallbacks(rideTick)
+        unregisterReceiver(adapterState)
+        h.removeCallbacksAndMessages(null)
         RideStore.saveActive(this, rides.current())
         currentRide = null
         wantConnected = false
@@ -532,7 +570,10 @@ class BikeService : Service() {
     private fun setStatus(s: String) {
         val repeat = s == status && s == "Bluetooth is off"
         status = s
-        if (!repeat) log("STATUS $s")
+        if (!repeat) {
+            log("STATUS $s")
+            BikeTile.refresh(this)
+        }
     }
 
     private fun connect() {
@@ -552,16 +593,29 @@ class BikeService : Service() {
         val dev: BluetoothDevice = try {
             ad.getRemoteDevice(mac)
         } catch (e: IllegalArgumentException) {
+            wantConnected = false
             setStatus("Bad bike address: $mac")
             return
         }
         bgConnect = failCount >= 3
         setStatus(if (bgConnect) "Waiting for bike (ignition on?) $mac" else "Connecting to $mac ...")
-        gatt = dev.connectGatt(this, bgConnect, cb, BluetoothDevice.TRANSPORT_LE)
+        try {
+            gatt = dev.connectGatt(this, bgConnect, cb, BluetoothDevice.TRANSPORT_LE)
+        } catch (_: SecurityException) {
+            wantConnected = false
+            setStatus("Bluetooth permission missing")
+            return
+        }
+        if (gatt == null) {
+            failCount++
+            setStatus("Bluetooth could not start the connection")
+            retryLater()
+        }
     }
 
     private fun retryLater() {
-        if (wantConnected) h.postDelayed({ connect() }, 4000)
+        h.removeCallbacks(retry)
+        if (wantConnected) h.postDelayed(retry, 4000)
     }
 
     private fun disconnect() {
@@ -575,19 +629,49 @@ class BikeService : Service() {
         ready = false
         lastTextSent = null
         lastStatusAt = 0
+        callerSentAt = 0L
+        BikeFrames.engineAt = 0L
+        BikeFrames.gearAt = 0L
         mtuWatchdog?.let { h.removeCallbacks(it) }
         mtuWatchdog = null
+        discoveryWatchdog?.let { h.removeCallbacks(it) }
+        discoveryWatchdog = null
+        h.removeCallbacks(watchdog)
         h.removeCallbacks(keepAlive)
         lastFromBike.clear()
         ops.clear()
         busy = false
         writeChar = null
         notifyChar = null
-        try {
-            gatt?.disconnect()
-            gatt?.close()
-        } catch (ignored: Exception) {}
+        val oldGatt = gatt
         gatt = null
+        if (oldGatt != null) {
+            try { oldGatt.disconnect() } catch (_: SecurityException) {}
+            try { oldGatt.close() } catch (_: SecurityException) {}
+        }
+    }
+
+    private fun reconnectAfterFailure(reason: String, immediate: Boolean = false) {
+        failCount = if (immediate) 3 else failCount + 1
+        setStatus(reason)
+        closeGatt()
+        h.removeCallbacks(retry)
+        if (immediate && wantConnected) connect() else retryLater()
+    }
+
+    private fun discoverBikeServices(g: BluetoothGatt) {
+        if (g !== gatt) return
+        mtuWatchdog?.let { h.removeCallbacks(it) }
+        mtuWatchdog = null
+        if (!g.discoverServices()) {
+            reconnectAfterFailure("Service discovery could not start")
+            return
+        }
+        val timeout = Runnable {
+            if (g === gatt) reconnectAfterFailure("TVS service discovery timed out")
+        }
+        discoveryWatchdog = timeout
+        h.postDelayed(timeout, 8_000)
     }
 
     fun isReady(): Boolean = ready
@@ -596,42 +680,44 @@ class BikeService : Service() {
     private val cb = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, st: Int, newState: Int) {
             h.post {
-                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                if (g !== gatt) return@post
+                if (st == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
                     setStatus("Connected, setting up ...")
                     mtuWatchdog?.let { h.removeCallbacks(it) }
                     val watchdog = Runnable {
                         log("MTU callback timed out (~2s), discovering services anyway")
-                        g.discoverServices()
+                        discoverBikeServices(g)
                     }
                     mtuWatchdog = watchdog
                     h.postDelayed(watchdog, 2000)
-                    g.requestMtu(137)
-                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    mtuWatchdog?.let { h.removeCallbacks(it) }
-                    mtuWatchdog = null
-                    if (ready) failCount = 3 else failCount++
-                    setStatus("Disconnected (code $st)${if (wantConnected) ", retrying" else ""}")
-                    closeGatt()
-                    retryLater()
+                    if (!g.requestMtu(137)) discoverBikeServices(g)
+                } else if (st != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    reconnectAfterFailure("Disconnected (code $st)${if (wantConnected) ", retrying" else ""}", immediate = ready)
                 }
             }
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, st: Int) {
             h.post {
-                mtuWatchdog?.let { h.removeCallbacks(it) }
-                mtuWatchdog = null
+                if (g !== gatt || mtuWatchdog == null) return@post
                 log("MTU $mtu (status $st)")
-                g.discoverServices()
+                discoverBikeServices(g)
             }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, st: Int) {
-            h.post { setupCharacteristics(g) }
+            h.post {
+                if (g !== gatt || discoveryWatchdog == null) return@post
+                discoveryWatchdog?.let { h.removeCallbacks(it) }
+                discoveryWatchdog = null
+                if (st == BluetoothGatt.GATT_SUCCESS) setupCharacteristics(g)
+                else reconnectAfterFailure("TVS service discovery failed (code $st)")
+            }
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, st: Int) {
             h.post {
+                if (g !== gatt || !busy) return@post
                 if (st != BluetoothGatt.GATT_SUCCESS) log("Write failed, status $st")
                 opDone()
             }
@@ -639,31 +725,37 @@ class BikeService : Service() {
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, st: Int) {
             h.post {
+                if (g !== gatt || !busy) return@post
                 log("Notifications on (status $st)")
                 opDone()
             }
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, v: ByteArray) {
-            fromBike(v)
+            h.post { if (g === gatt) fromBike(v) }
         }
 
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
-            if (Build.VERSION.SDK_INT < 33) fromBike(c.value)
+            if (Build.VERSION.SDK_INT < 33) {
+                val value = c.value?.clone()
+                h.post { if (g === gatt) fromBike(value) }
+            }
         }
     }
 
     private fun fromBike(v: ByteArray?) {
         if (v == null) return
+        BikeFrames.update(v)
         if (decodeTelemetry(v)) {
             val kmh = speedKmh
             val odo = odoTenths
             val t = telemetryAt
-            h.post { rides.sample(kmh, odo, t) }
+            val gear = if (t - BikeFrames.gearAt < 5000L) BikeFrames.gear else -1
+            val engine = RideTracker.EngineSample(BikeFrames.rpm, gear, BikeFrames.powerMode, BikeFrames.throttle)
+            h.post { rides.sample(kmh, odo, t, engine) }
         }
         val hex = TvsProtocol.hex(v)
-        BikeFrames.update(v)
         h.post { checkAlerts() }
         val meaning = BikeFrames.describe(v)
         h.post {
@@ -700,7 +792,7 @@ class BikeService : Service() {
             }
         }
         if (s == null) {
-            setStatus("TVS service not found on this device")
+            reconnectAfterFailure("TVS service not found on this device")
             return
         }
         log("Using service ${s.uuid}")
@@ -714,7 +806,7 @@ class BikeService : Service() {
             if (canNotify && notifyChar == null) notifyChar = c
         }
         if (writeChar == null) {
-            setStatus("No writable characteristic in TVS service")
+            reconnectAfterFailure("No writable characteristic in TVS service")
             return
         }
         log("Using write char ${writeChar?.uuid}")
@@ -737,9 +829,9 @@ class BikeService : Service() {
         }
         ready = true
         failCount = 0
+        lastNav = if (MapsListener.mirrorOn(this)) MapsListener.current else null
+        lastSendAt = 0
         setStatus("READY - connected to bike")
-        lastNav = MapsListener.current.takeIf { MapsListener.mirrorOn(this) }
-        lastSendAt = 0L
         h.removeCallbacks(keepAlive)
         h.postDelayed(keepAlive, KEEPALIVE_MS)
     }
@@ -782,7 +874,10 @@ class BikeService : Service() {
     }
 
     private fun enqueueDelay(ms: Long) {
-        enqueue { h.postDelayed({ opDone() }, ms) }
+        enqueue {
+            val activeGatt = gatt
+            h.postDelayed({ if (gatt === activeGatt && busy) opDone() }, ms)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -820,31 +915,25 @@ class BikeService : Service() {
                 log("Not sent (bike not ready): $nav")
                 return@post
             }
-            if (MapsListener.mirrorOn(this@BikeService) && !busy && ops.isEmpty()) {
-                log("SEND $nav")
-                writeNav(nav, true)
-            } else {
-                // Keep the latest turn and let the next idle tick send it.
-                lastSendAt = 0L
-            }
+            log("SEND $nav")
+            writeNav(nav, true)
         }
-    }
-
-    // Notification listener callbacks and its polling handler run on the main looper.
-    fun sendPhoneFrames(vararg frames: ByteArray): Boolean {
-        if (!ready || busy || ops.isNotEmpty() || (MapsListener.mirrorOn(this) && MapsListener.current != null)) {
-            return false
-        }
-        for (frame in frames) enqueueWrite(frame, logHex = false)
-        return true
     }
 
     fun stopNav() {
         h.post {
             lastNav = null
             lastSendAt = 0
-            lastTextSent = null
         }
+    }
+
+    fun showCaller(name: String?) {
+        if (caller != name) callerSentAt = 0L
+        caller = name
+    }
+
+    fun finishRide() {
+        h.post { rides.finishManually() }
     }
 
     private fun phoneBatteryBars(): Int {

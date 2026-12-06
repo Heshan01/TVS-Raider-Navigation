@@ -2,6 +2,7 @@ package com.heshan.tvsraider
 
 import android.content.Context
 import org.json.JSONException
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.ArrayList
 
@@ -10,7 +11,7 @@ import java.util.ArrayList
  */
 object RideStore {
     private const val KEY_ACTIVE = "rideActive"
-    private const val COLS = "start_ms, end_ms, odo_start, odo_end, max_kmh, moving_ms, speed_km, avg_kml"
+    private const val COLS = "start_ms, end_ms, odo_start, odo_end, max_kmh, moving_ms, speed_km, avg_kml, speed_trace, engine_stats"
 
     fun recent(c: Context, limit: Int): List<RideTracker.Ride> {
         return query(c, "SELECT $COLS FROM ${RideDb.T} ORDER BY start_ms DESC LIMIT $limit")
@@ -48,6 +49,8 @@ object RideStore {
                 r.movingMs = k.getLong(5)
                 r.speedKm = k.getDouble(6)
                 r.avgKmL = k.getInt(7)
+                readTrace(r, k.getString(8))
+                readEngine(r.engine, JSONObject(k.getString(9)))
                 out.add(r)
             }
         }
@@ -87,7 +90,7 @@ object RideStore {
         if (r.km() >= RideTracker.MIN_KM) add(c, r) else saveActive(c, null)
     }
 
-    private fun toJson(r: RideTracker.Ride): JSONObject {
+    fun toJson(r: RideTracker.Ride): JSONObject {
         val o = JSONObject()
         try {
             o.put("start", r.start)
@@ -97,6 +100,9 @@ object RideStore {
                 .put("max", r.maxKmh)
                 .put("moving", r.movingMs)
                 .put("speedKm", r.speedKm)
+                .put("avgKmL", r.avgKmL)
+                .put("trace", r.speedTrace.joinToString(","))
+                .put("engine", engineJson(r.engine))
         } catch (ignored: JSONException) {}
         return o
     }
@@ -110,6 +116,34 @@ object RideStore {
         r.maxKmh = o.optInt("max")
         r.movingMs = o.optLong("moving")
         r.speedKm = o.optDouble("speedKm", 0.0)
+        r.avgKmL = o.optInt("avgKmL")
+        readTrace(r, o.optString("trace"))
+        o.optJSONObject("engine")?.let { readEngine(r.engine, it) }
         return r
+    }
+
+    fun engineJson(engine: RideTracker.EngineStats): JSONObject = JSONObject()
+        .put("idleMs", engine.idleMs).put("ecoMs", engine.ecoMs).put("powerMs", engine.powerMs)
+        .put("rpmMs", engine.rpmMs).put("totalRpm", engine.totalRpm).put("peakRpm", engine.peakRpm)
+        .put("throttleMs", engine.throttleMs).put("totalThrottle", engine.totalThrottle)
+        .put("gearMs", JSONArray().apply { engine.gearMs.forEach { put(it) } })
+
+    private fun readEngine(engine: RideTracker.EngineStats, o: JSONObject) {
+        engine.idleMs = o.optLong("idleMs").coerceAtLeast(0)
+        engine.ecoMs = o.optLong("ecoMs").coerceAtLeast(0)
+        engine.powerMs = o.optLong("powerMs").coerceAtLeast(0)
+        engine.rpmMs = o.optLong("rpmMs").coerceAtLeast(0)
+        engine.totalRpm = o.optLong("totalRpm").coerceAtLeast(0)
+        engine.peakRpm = o.optInt("peakRpm").coerceAtLeast(0)
+        engine.throttleMs = o.optLong("throttleMs").coerceAtLeast(0)
+        engine.totalThrottle = o.optLong("totalThrottle").coerceAtLeast(0)
+        val gears = o.optJSONArray("gearMs") ?: return
+        engine.gearMs.indices.forEach { engine.gearMs[it] = gears.optLong(it).coerceAtLeast(0) }
+    }
+
+    private fun readTrace(r: RideTracker.Ride, value: String) {
+        if (value.isEmpty()) return
+        value.splitToSequence(',').take(4320).mapNotNull { it.toIntOrNull() }
+            .filter { it in 0..255 }.forEach(r.speedTrace::add)
     }
 }

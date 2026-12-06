@@ -6,6 +6,49 @@ import java.util.Locale
  * Turns bike speed + odometer samples into rides.
  */
 class RideTracker(private val listener: Listener) {
+    data class EngineSample(val rpm: Int, val gear: Int, val mode: Int, val throttle: Int)
+
+    class EngineStats {
+        var idleMs = 0L
+        var ecoMs = 0L
+        var powerMs = 0L
+        var rpmMs = 0L
+        var totalRpm = 0L
+        var peakRpm = 0
+        var throttleMs = 0L
+        var totalThrottle = 0L
+        val gearMs = LongArray(6)
+
+        fun include(other: EngineStats) {
+            idleMs += other.idleMs
+            ecoMs += other.ecoMs
+            powerMs += other.powerMs
+            rpmMs += other.rpmMs
+            totalRpm += other.totalRpm
+            peakRpm = maxOf(peakRpm, other.peakRpm)
+            throttleMs += other.throttleMs
+            totalThrottle += other.totalThrottle
+            gearMs.indices.forEach { gearMs[it] += other.gearMs[it] }
+        }
+
+        fun add(sample: EngineSample, speed: Int, duration: Long) {
+            peakRpm = maxOf(peakRpm, sample.rpm)
+            if (sample.rpm > 0) {
+                if (speed == 0) idleMs += duration
+                rpmMs += duration
+                totalRpm += sample.rpm * duration
+            }
+            if (speed < MOVING_KMH) return
+            if (sample.mode == 0) ecoMs += duration
+            if (sample.mode == 1) powerMs += duration
+            if (sample.gear in 1..5) gearMs[sample.gear] += duration
+            if (sample.throttle in 0..100) {
+                throttleMs += duration
+                totalThrottle += sample.throttle * duration
+            }
+        }
+    }
+
     companion object {
         const val MOVING_KMH = 3
         const val END_SILENCE_MS = 2 * 60_000L
@@ -39,6 +82,8 @@ class RideTracker(private val listener: Listener) {
         var movingMs: Long = 0
         var speedKm: Double = 0.0
         var avgKmL: Int = 0
+        val speedTrace = ArrayList<Int>()
+        val engine = EngineStats()
 
         fun km(): Double {
             val d = odoEnd - odoStart
@@ -59,6 +104,9 @@ class RideTracker(private val listener: Listener) {
     private var lastSample: Long = 0
     private var lastMoving: Long = 0
     private var lastKmh: Int = 0
+    private var lastTraceAt = 0L
+    private var manuallyEnded = false
+    private var lastEngine: EngineSample? = null
 
     fun current(): Ride? = cur
 
@@ -66,11 +114,16 @@ class RideTracker(private val listener: Listener) {
         cur = r
         lastMoving = lastMovingAt
         lastSample = 0
+        lastEngine = null
     }
 
-    fun sample(kmh: Int, odo: Int, now: Long) {
+    fun sample(kmh: Int, odo: Int, now: Long, engine: EngineSample? = null) {
         if (odo <= 0) return
         val moving = kmh >= MOVING_KMH
+        if (manuallyEnded) {
+            if (!moving) manuallyEnded = false
+            return
+        }
         val active = cur
         if (active == null) {
             if (!moving) {
@@ -85,14 +138,21 @@ class RideTracker(private val listener: Listener) {
             }
             cur = newRide
             lastMoving = now
+            lastTraceAt = 0L
         } else if (lastSample > 0) {
             val dt = now - lastSample
             if (dt in 1..MAX_STEP_MS) {
                 if (lastKmh >= MOVING_KMH || moving) active.movingMs += dt
                 active.speedKm += lastKmh * dt / 3_600_000.0
+                lastEngine?.let { active.engine.add(it, lastKmh, dt) }
             }
         }
         val currentRide = cur ?: return
+        if (engine != null) currentRide.engine.peakRpm = maxOf(currentRide.engine.peakRpm, engine.rpm)
+        if (now - lastTraceAt >= 5000L && currentRide.speedTrace.size < 4320) {
+            currentRide.speedTrace.add(kmh)
+            lastTraceAt = now
+        }
         if (moving) {
             lastMoving = now
             currentRide.end = now
@@ -101,6 +161,7 @@ class RideTracker(private val listener: Listener) {
         currentRide.maxKmh = Math.max(currentRide.maxKmh, kmh)
         lastSample = now
         lastKmh = kmh
+        lastEngine = engine
         listener.changed(currentRide)
     }
 
@@ -115,9 +176,16 @@ class RideTracker(private val listener: Listener) {
         val r = cur
         cur = null
         lastSample = 0
+        lastEngine = null
         if (r == null) return
         if (r.end <= r.start) r.end = r.start
         if (r.km() >= MIN_KM) listener.finished(r)
         else listener.changed(null)
+    }
+
+    fun finishManually() {
+        if (cur == null) return
+        manuallyEnded = true
+        finish()
     }
 }

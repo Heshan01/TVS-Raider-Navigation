@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
+import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
@@ -11,6 +12,7 @@ import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -20,6 +22,7 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -94,6 +97,10 @@ class MainActivity : Activity() {
         val FILTERS = arrayOf("All", "Bike data", "Maps", "Status")
 
         private const val GUTTER = 16
+        private const val SAVE_BACKUP = 310
+        private const val RESTORE_BACKUP = 311
+        private const val EXPORT_CSV = 312
+        private const val DAILY_BACKUP = 313
         private const val CARD_RADIUS = 28
         private const val CONTROL_RADIUS = 14
         private const val PILL_RADIUS = 99
@@ -176,6 +183,9 @@ class MainActivity : Activity() {
     private val speedSegs = arrayOfNulls<View>(SPEED_SEGS)
     private lateinit var primaryBtn: TextView
     private lateinit var primaryBtnDot: View
+    private lateinit var setupPrompt: View
+    private lateinit var engineReadout: TextView
+    private lateinit var endRideButton: View
 
     // UI elements: Overview
     private lateinit var liveDot: View
@@ -206,6 +216,7 @@ class MainActivity : Activity() {
     private lateinit var anMileage: TextView
     private lateinit var anPerRide: TextView
     private lateinit var anChart: BarChart
+    private lateinit var analyticsEngine: TextView
 
     // UI elements: Logs
     private var logFilter = 0
@@ -424,7 +435,8 @@ class MainActivity : Activity() {
         }
         h.post(refresh)
         h.post(speedTick)
-        if (tab == TAB_SETTINGS) updateSettings()
+        MapsListener.rebindIfNeeded(this)
+        updateSettings()
         if (!autoScanned && BikeService.prefs(this).getString("mac", "").isNullOrEmpty()
             && (Build.VERSION.SDK_INT < 31 || checkSelfPermission("android.permission.BLUETOOTH_SCAN") == PackageManager.PERMISSION_GRANTED)
         ) {
@@ -598,8 +610,13 @@ class MainActivity : Activity() {
     // TAB 0: HOME (COCKPIT & NAVIGATION)
     // =====================================================================================
     private fun buildHome(root: LinearLayout) {
+        val setup = group(root, 0)
+        actionRow(setup, LineIcon.SETTINGS, "Finish setup", "Review Bluetooth, Maps and battery access", false) {
+            showTab(TAB_SETTINGS)
+        }
+        setupPrompt = setup
         bikeHero = buildBikeHero()
-        root.addView(bikeHero)
+        root.addView(bikeHero, marginTop(-1, -2, 8))
 
         val pill = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -732,6 +749,16 @@ class MainActivity : Activity() {
 
         // 5. Speedometer & 24-Segment LED Matrix Card
         buildSpeedMatrix(root)
+        engineReadout = text("", 14, TEXT2, body(600)).apply {
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = raisedPanel()
+        }
+        root.addView(engineReadout, marginTop(-1, -2, 10))
+        val rideActions = group(root, 10)
+        actionRow(rideActions, LineIcon.OVERVIEW, "End ride", "Save the current ride to history", false) {
+            BikeService.instance?.finishRide()
+        }
+        endRideButton = rideActions
 
     }
 
@@ -926,6 +953,9 @@ class MainActivity : Activity() {
     // TAB 1: OVERVIEW (VITALS & RIDES)
     // =====================================================================================
     private fun buildOverview(root: LinearLayout) {
+        actionRow(group(root, 0), LineIcon.LOG, "Bike records", "Fuel fill-ups and service history", false) {
+            showBikeRecords()
+        }
         val liveBadge = hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -1276,6 +1306,11 @@ class MainActivity : Activity() {
         anChart = BarChart()
         chartCard.addView(anChart, LinearLayout.LayoutParams(-1, dp(140)).apply { setMargins(0, dp(12), 0, 0) })
         root.addView(chartCard, marginTop(-1, -2, 12))
+        analyticsEngine = text("", 14, TEXT2, body(600)).apply {
+            background = raisedPanel()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        root.addView(analyticsEngine, marginTop(-1, -2, 10))
     }
 
     private fun perfTile(row: LinearLayout, label: String, iconKind: Int, unit: String, leftGap: Int, isHighlight: Boolean = false): TextView {
@@ -1355,10 +1390,12 @@ class MainActivity : Activity() {
         var totalKm = 0.0
         var totalMs = 0L
         var topKmh = 0
+        val engineSummary = RideTracker.EngineStats()
         for (r in rides) {
             totalKm += r.km()
             totalMs += r.durationMs()
             topKmh = Math.max(topKmh, r.maxKmh)
+            engineSummary.include(r.engine)
         }
 
         anHeroKm.text = String.format(Locale.ROOT, "%.0f", totalKm)
@@ -1373,13 +1410,15 @@ class MainActivity : Activity() {
         anAvg.text = String.format(Locale.ROOT, "%.0f", avgKmh)
         anTop.text = topKmh.toString()
 
-        val avgMl = if (BikeFrames.avgKmL > 0) BikeFrames.avgKmL else 58
-        anMileage.text = avgMl.toString()
+        val mileage = rides.map { it.avgKmL }.filter { it > 0 }
+        anMileage.text = if (mileage.isEmpty()) "—" else String.format(Locale.ROOT, "%.0f", mileage.average())
         val perRide = if (rides.isNotEmpty()) totalKm / rides.size else 0.0
         anPerRide.text = String.format(Locale.ROOT, "%.1f", perRide)
 
         val odo = BikeService.odoTenths
-        anOdo.text = if (odo > 0) "${BikeFrames.tenthsText(odo)} km" else "12,625.7 km"
+        anOdo.text = if (odo > 0) "${BikeFrames.tenthsText(odo)} km" else "—"
+        analyticsEngine.text = engineDetails(engineSummary)
+        analyticsEngine.visibility = if (analyticsEngine.text.isEmpty()) View.GONE else View.VISIBLE
 
         // Setup bins for the chart
         val chartBins = if (period == 0) 7 else 6
@@ -1654,32 +1693,22 @@ class MainActivity : Activity() {
         // RIDING Card Group
         root.addView(sectionLabel("Riding"))
         val nGroup = group(root, 6)
-        switchRow(nGroup, LineIcon.SEND, "Mirror navigation", "Send Google Maps turns to the cluster", "mirrorNav", true) { enabled ->
-            if (enabled) {
-                MapsListener.current?.let { nav ->
-                    BikeService.autoStart(this, "maps-start")
-                    BikeService.instance?.sendNav(nav)
-                }
-            } else {
-                BikeService.instance?.stopNav()
-            }
-        }
+        switchRow(nGroup, LineIcon.SEND, "Mirror navigation", "Send Google Maps turns to the cluster", "mirrorNav", true, null)
         divider(nGroup)
         switchRow(nGroup, LineIcon.SYNC, "Ride mode", "Keep connecting, even after a phone restart", "rideMode", true, null)
-
-        root.addView(sectionLabel("Cluster notifications"))
-        val phoneGroup = group(root, 6)
-        switchRow(phoneGroup, LineIcon.BLUETOOTH, "Incoming calls", "Show caller alerts on the connected bike", ClusterNotifications.CALLS, false, null)
-        divider(phoneGroup)
-        switchRow(phoneGroup, LineIcon.SEND, "Message alerts", "Show the sender when available. Message text stays on the phone.", ClusterNotifications.MESSAGES, false, null)
-        divider(phoneGroup)
-        switchRow(phoneGroup, LineIcon.SENSORS, "Now playing", "Show track and artist on compatible clusters", ClusterNotifications.MUSIC, false, null)
+        divider(nGroup)
+        switchRow(nGroup, LineIcon.BLUETOOTH, "Calls on the cluster", "Show caller details while the phone rings", "callAlert", false) {
+            if (!it) BikeService.instance?.showCaller(null)
+        }
 
         // ALERTS Card Group
         root.addView(sectionLabel("Alerts"))
         val aGroup = group(root, 6)
         switchRow(aGroup, LineIcon.SPEED, "Speed limit alert", "Vibrate phone when reaching speed limit", "speedAlert", false, null)
         stepperRow(aGroup, "Limit speed", "speedLimit", 80, 40, 140, 5, " km/h")
+        divider(aGroup)
+        switchRow(aGroup, LineIcon.SPEED, "RPM alert", "Vibrate at the selected engine speed", "rpmAlert", false, null)
+        stepperRow(aGroup, "RPM limit", "rpmLimit", 5000, 2000, 10000, 250, " RPM")
         divider(aGroup)
         switchRow(aGroup, LineIcon.FUEL, "Low fuel alert", "Warn when fuel gauge falls below threshold", "fuelAlert", true, null)
         stepperRow(aGroup, "Fuel threshold", "fuelLevel", 1, 0, 4, 1, null)
@@ -1688,17 +1717,72 @@ class MainActivity : Activity() {
         root.addView(sectionLabel("Preferences"))
         val tGroup = group(root, 6)
         buildTheme(tGroup)
+        divider(tGroup)
+        actionRow(tGroup, LineIcon.BIKE, "Bike name", "Choose the name shown in Settings", false) {
+            val sheet = Sheet("Bike name", null)
+            val input = EditText(this).apply {
+                setSingleLine(true)
+                setText(p.getString("bikeName", BIKE_MODEL))
+                setTextColor(TEXT)
+                minimumHeight = dp(TOUCH_TARGET)
+            }
+            sheet.content.addView(input, marginTop(-1, -2, 8))
+            sheet.button("Cancel", 0, null).button("Save", 1) {
+                p.edit().putString("bikeName", input.text.toString().trim().take(40).ifEmpty { BIKE_MODEL }).apply()
+                updateSettings()
+            }.show()
+        }
 
         // SETUP & PERMISSIONS
         root.addView(sectionLabel("Setup & permissions"))
         val sGroup = group(root, 6)
         chkPerms = CheckRow(sGroup, "Bluetooth & Nearby devices", "Lets app talk to TVS cluster") { askPermissions() }
         divider(sGroup)
-        chkMaps = CheckRow(sGroup, "Notification access", "Required for Google Maps turns and cluster notifications") {
+        chkMaps = CheckRow(sGroup, "Notification access", "Reads Google Maps directions and optional caller alerts") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         divider(sGroup)
         chkBattery = CheckRow(sGroup, "Unrestricted battery mode", "Prevents Android from pausing navigation") { keepRunning() }
+
+        root.addView(sectionLabel("Your data"))
+        val data = group(root, 6)
+        actionRow(data, LineIcon.DOWNLOAD, "Save backup", "Save ride history and bike records as JSON", false) {
+            selectDataFile(SAVE_BACKUP, "application/json", "TVS-Raider-backup.json")
+        }
+        divider(data)
+        actionRow(data, LineIcon.SYNC, "Restore backup", "Merge saved rides and bike records", false) {
+            selectDataFile(RESTORE_BACKUP, "application/json", null)
+        }
+        divider(data)
+        actionRow(data, LineIcon.SHARE, "Export CSV", "Save rides, fuel and service records", false) {
+            selectDataFile(EXPORT_CSV, "text/csv", "TVS-Raider-records.csv")
+        }
+        divider(data)
+        actionRow(data, LineIcon.TIMER, "Daily backup", "Choose a file for automatic backups", false) {
+            if (p.getString(RaiderMaintenance.BACKUP_URI, "").isNullOrEmpty()) {
+                selectDataFile(DAILY_BACKUP, "application/json", "TVS-Raider-daily.json")
+            } else {
+                Sheet("Daily backup", "Daily backup is on.")
+                    .button("Close", 0, null)
+                    .button("Turn off", 0) {
+                        val savedUri = p.getString(RaiderMaintenance.BACKUP_URI, null)
+                        p.edit().remove(RaiderMaintenance.BACKUP_URI).apply()
+                        if (savedUri != null) runCatching {
+                            contentResolver.releasePersistableUriPermission(Uri.parse(savedUri), Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        }
+                        RaiderMaintenance.schedule(this)
+                        toast("Daily backup turned off")
+                    }.show()
+            }
+        }
+        divider(data)
+        actionRow(data, LineIcon.TRASH, "Clear bike records", "Delete saved fuel and service entries", true) {
+            confirmDelete("Clear bike records?", "This removes fuel and service entries from this phone.", "Delete") {
+                RaiderData.clearRecords(this)
+                RaiderMaintenance.schedule(this)
+                toast("Bike records cleared")
+            }
+        }
 
         // DATA & DEVELOPER
         root.addView(sectionLabel("Developer options"))
@@ -1722,6 +1806,138 @@ class MainActivity : Activity() {
 
         buildFooter(root)
         updateSettings()
+    }
+
+    private fun showBikeRecords() {
+        val records = RaiderData.records(this)
+        val sheet = Sheet("Bike records", if (records.isEmpty()) "No fuel or service records yet." else null)
+        val total = records.sumOf { it.amount }
+        if (records.isNotEmpty()) {
+            sheet.content.addView(text(String.format(Locale.ROOT, "Recorded spend %.2f", total),
+                17, ACCENT, display(700)), marginTop(-1, -2, 12))
+            val distance = RideStore.between(this, 0L, Long.MAX_VALUE).sumOf { it.km() }
+            if (distance > 0) {
+                sheet.content.addView(text(String.format(Locale.ROOT, "%.2f per recorded km", total / distance),
+                    12, SUB, body(400)))
+            }
+        }
+        records.forEach { r ->
+            val detail = buildString {
+                append(r.date)
+                if (r.note.isNotBlank()) append(" · ").append(r.note)
+                if (r.kind == "Fuel") append(" · ").append(r.litres).append(" L")
+                append(" · ").append(String.format(Locale.ROOT, "%.2f", r.amount))
+                r.nextService?.let { append(" · Next ").append(it) }
+            }
+            actionRow(sheet.content, if (r.kind == "Fuel") LineIcon.FUEL else LineIcon.SETTINGS,
+                r.kind, detail, false) {
+                sheet.dialog.dismiss()
+                Sheet(r.kind, detail).button("Back", 0) { showBikeRecords() }
+                    .button("Delete", 2) {
+                        confirmDelete("Delete this record?", "This removes the saved ${r.kind.lowercase(Locale.ROOT)} entry.", "Delete") {
+                            RaiderData.remove(this, r.id)
+                            RaiderMaintenance.schedule(this)
+                            showBikeRecords()
+                        }
+                    }.show()
+            }
+        }
+        sheet.button("Close", 0, null).button("Add fuel", 1) { editBikeRecord("Fuel") }
+            .button("Add service", 0) { editBikeRecord("Service") }.show()
+    }
+
+    private fun editBikeRecord(kind: String) {
+        val sheet = Sheet("Add ${kind.lowercase(Locale.ROOT)}", "Use YYYY-MM-DD for dates.")
+        fun field(hintText: String, initial: String = "", number: Boolean = false): EditText =
+            EditText(this).apply {
+                hint = hintText
+                setText(initial)
+                setTextColor(TEXT)
+                setHintTextColor(MUTED)
+                setSingleLine()
+                inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    else InputType.TYPE_CLASS_TEXT
+                minimumHeight = dp(TOUCH_TARGET)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                background = round(PILL, CONTROL_RADIUS, BAR_LINE)
+                sheet.content.addView(this, marginTop(-1, -2, 8))
+            }
+        val date = field("Date", java.time.LocalDate.now().toString())
+        val note = field(if (kind == "Fuel") "Fuel station and payment" else "Workshop and work done")
+        val litres = if (kind == "Fuel") field("Litres", number = true) else null
+        val amount = field("Amount paid", number = true)
+        val next = if (kind == "Service") field("Next service date (optional)") else null
+        val save = text("Save", 13, ON_ACCENT, body(700)).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(TOUCH_TARGET)
+            background = ripple(primaryPill())
+            setOnClickListener {
+                val record = runCatching {
+                    val quantity = litres?.text?.toString()?.toDoubleOrNull()
+                    require(litres == null || (quantity != null && quantity.isFinite() && quantity > 0))
+                    val paid = amount.text.toString().toDouble()
+                    require(paid.isFinite() && paid >= 0)
+                    RaiderData.Record(kind, java.time.LocalDate.parse(date.text.toString().trim()),
+                        note.text.toString().trim(), quantity ?: 0.0, paid,
+                        next?.text?.toString()?.trim()?.takeIf(String::isNotEmpty)?.let(java.time.LocalDate::parse))
+                }.getOrNull()
+                if (record == null) {
+                    toast("Check the date, amount and litres")
+                } else {
+                    RaiderData.add(this@MainActivity, record)
+                    RaiderMaintenance.schedule(this@MainActivity)
+                    sheet.dialog.dismiss()
+                    showBikeRecords()
+                }
+            }
+        }
+        sheet.content.addView(save, marginTop(-1, -2, 14))
+        sheet.button("Cancel", 0, null).show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun selectDataFile(request: Int, mime: String, name: String?) {
+        val action = if (name == null) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT
+        startActivityForResult(Intent(action).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            if (name != null) putExtra(Intent.EXTRA_TITLE, name)
+        }, request)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || requestCode !in SAVE_BACKUP..DAILY_BACKUP) return
+        val uri = data?.data ?: return
+        RaiderMaintenance.io.execute {
+            val outcome = runCatching {
+                when (requestCode) {
+                    RESTORE_BACKUP -> {
+                        RaiderData.restore(this, uri)
+                        RaiderMaintenance.schedule(this)
+                    }
+                    EXPORT_CSV -> RaiderData.exportCsv(this, uri)
+                    SAVE_BACKUP -> RaiderData.backup(this, uri)
+                    DAILY_BACKUP -> {
+                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        RaiderData.backup(this, uri)
+                        BikeService.prefs(this).edit().putString(RaiderMaintenance.BACKUP_URI, uri.toString()).apply()
+                        RaiderMaintenance.schedule(this)
+                    }
+                }
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (outcome.isSuccess) {
+                    if (requestCode == RESTORE_BACKUP) {
+                        refreshRides()
+                        refreshAnalytics()
+                    }
+                    toast(if (requestCode == RESTORE_BACKUP) "Backup restored" else "File saved")
+                } else toast("Could not complete the file operation")
+            }
+        }
     }
 
     private fun buildTheme(g: LinearLayout) {
@@ -1913,9 +2129,57 @@ class MainActivity : Activity() {
         mRow.addView(topTile, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(8), 0, 0, 0) })
         root.addView(mRow, marginTop(-1, -2, 8))
 
+        if (r.speedTrace.isNotEmpty()) {
+            root.addView(text("Speed during the ride", 15, TEXT, body(700)), marginTop(-1, -2, 14))
+            root.addView(object : View(this) {
+                private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = ACCENT
+                    style = Paint.Style.STROKE
+                    strokeWidth = dp(2).toFloat()
+                }
+                private val line = Path()
+
+                override fun onDraw(canvas: Canvas) {
+                    val maximum = (r.speedTrace.maxOrNull() ?: 0).coerceAtLeast(1)
+                    val count = (r.speedTrace.size - 1).coerceAtLeast(1)
+                    val padding = dp(8).toFloat()
+                    line.reset()
+                    r.speedTrace.forEachIndexed { index, speed ->
+                        val x = padding + (width - 2 * padding) * index / count
+                        val y = height - padding - (height - 2 * padding) * speed / maximum
+                        if (index == 0) line.moveTo(x, y) else line.lineTo(x, y)
+                    }
+                    if (r.speedTrace.size == 1) canvas.drawCircle(padding, padding, dp(2).toFloat(), paint)
+                    else canvas.drawPath(line, paint)
+                }
+            }.apply {
+                background = round(PILL, CONTROL_RADIUS, BAR_LINE)
+                contentDescription = "Ride speed trace. Peak recorded speed ${r.speedTrace.maxOrNull()} kilometers per hour."
+            }, marginTop(-1, dp(92), 6))
+        }
+
+        val details = engineDetails(r.engine)
+        if (details.isNotEmpty()) {
+            root.addView(text("Engine and riding", 15, TEXT, body(700)), marginTop(-1, -2, 14))
+            root.addView(text(details, 13, SUB, body(500)), marginTop(-1, -2, 6))
+        }
+
         setDialogContent(sheet, root)
         showDialog(sheet, Gravity.BOTTOM)
     }
+
+    private fun engineDetails(engine: RideTracker.EngineStats): String = buildList {
+        if (engine.rpmMs > 0) {
+            add("${engine.totalRpm / engine.rpmMs} avg RPM, ${engine.peakRpm} peak RPM")
+            add("Idling ${RideTracker.duration(engine.idleMs)}")
+        }
+        if (engine.ecoMs + engine.powerMs > 0) {
+            add("ECO ${RideTracker.duration(engine.ecoMs)} · POWER ${RideTracker.duration(engine.powerMs)}")
+        }
+        val gear = (1..5).maxByOrNull { engine.gearMs[it] }
+        if (gear != null && engine.gearMs[gear] > 0) add("Most used gear $gear")
+        if (engine.throttleMs > 0) add("Average throttle ${engine.totalThrottle / engine.throttleMs}%")
+    }.joinToString("\n")
 
     // =====================================================================================
     // BLUETOOTH LE CONNECTIVITY & SCANNING
@@ -2295,6 +2559,21 @@ class MainActivity : Activity() {
     }
 
     private fun updateHomeTiles() {
+        val service = BikeService.instance
+        val ready = service?.isReady() == true
+        val now = System.currentTimeMillis()
+        val gear = if (ready && BikeFrames.gear >= 0 && now - BikeFrames.gearAt < 5000) {
+            if (BikeFrames.gear == 0) "N" else BikeFrames.gear.toString()
+        } else "—"
+        val engineLive = ready && now - BikeFrames.engineAt < 5000
+        val rpm = if (engineLive) "${BikeFrames.rpm} RPM" else "— RPM"
+        val mode = if (engineLive) when (BikeFrames.powerMode) {
+            0 -> "ECO"
+            1 -> "POWER"
+            else -> "—"
+        } else "—"
+        engineReadout.text = "$rpm  ·  Gear $gear  ·  $mode"
+        endRideButton.visibility = if (BikeService.currentRide != null) View.VISIBLE else View.GONE
         val bars = BikeFrames.fuelBars
         paintFuel(homeFuelSegs, bars)
         homeFuelText.text = if (bars >= 0) "$bars / 5" else "--"
@@ -2310,16 +2589,20 @@ class MainActivity : Activity() {
         bikeAddr?.text = if (mac.isNullOrEmpty()) "No bike paired" else mac
         bikeTitle?.text = p.getString("bikeName", BIKE_MODEL)
 
-        chkPerms?.set(
-            if (Build.VERSION.SDK_INT >= 31)
-                checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED
-            else
-                checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED
-        )
-        chkMaps?.set(MapsListener.hasAccess(this))
+        val bluetooth = if (Build.VERSION.SDK_INT >= 31)
+            checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED &&
+                checkSelfPermission("android.permission.BLUETOOTH_SCAN") == PackageManager.PERMISSION_GRANTED
+        else checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED
+        chkPerms?.set(bluetooth)
+        val listener = ComponentName(this, MapsListener::class.java)
+        val maps = getSystemService(NotificationManager::class.java)
+            ?.isNotificationListenerAccessGranted(listener) == true
+        chkMaps?.set(maps)
 
         val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-        chkBattery?.set(pm != null && pm.isIgnoringBatteryOptimizations(packageName))
+        val battery = pm?.isIgnoringBatteryOptimizations(packageName) == true
+        chkBattery?.set(battery)
+        setupPrompt.visibility = if (bluetooth && maps && battery) View.GONE else View.VISIBLE
     }
 
     private fun toast(s: String) {

@@ -127,34 +127,23 @@ object TvsProtocol {
     }
 
     /** Frame 2: 0x5B 0x4F + instruction text. */
-    fun textFrame(n: Nav): ByteArray = phoneTextFrame(0x4F, n.text)
-
-    // SmartXonnect text commands documented for the Ntorq/Raider family.
-    fun callerFrame(caller: String): ByteArray = phoneTextFrame(0x43, caller)
-    fun messageFrame(sender: String): ByteArray = phoneTextFrame(0x53, sender)
-
-    fun musicFrames(title: String, artist: String): List<ByteArray> =
-        listOf(musicField(0x62, title), musicField(0x65, artist))
-
-    private fun musicField(command: Int, value: String): ByteArray {
-        val frame = ByteArray(20)
-        frame[0] = 0x5B
-        frame[1] = command.toByte()
-        val text = asciiText(value)
-        val length = minOf(16, text.size)
-        text.copyInto(frame, 2, endIndex = length)
-        frame[2 + length] = 0xFF.toByte()
-        return frame
-    }
-
-    private fun phoneTextFrame(command: Int, value: String?): ByteArray {
+    fun textFrame(n: Nav): ByteArray {
         val f = ByteArray(20)
         f[0] = 0x5B.toByte()
-        f[1] = command.toByte()
-        val t = asciiText(value)
+        f[1] = 0x4F.toByte()
+        val t = asciiText(n.text)
         System.arraycopy(t, 0, f, 2, t.size)
         f[19] = 0xFF.toByte()
         return f
+    }
+
+    /** Incoming caller label, up to 17 ASCII characters. */
+    fun callerFrame(name: String): ByteArray = ByteArray(20).apply {
+        this[0] = 0x5B
+        this[1] = 0x43
+        val caller = asciiText(name)
+        (if (caller.isEmpty()) asciiText("Unknown") else caller).copyInto(this, 2)
+        this[19] = 0xFF.toByte()
     }
 
     /** Second copy TVS sends: checksum in byte[len-2], then XOR bytes 2..len-2 with 0xEA. */

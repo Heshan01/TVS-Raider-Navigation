@@ -10,7 +10,7 @@
 
 ---
 
-## 🚀 Key Features (100% Match with Full Hardware Protocol)
+## 🚀 Key Features
 
 1. **Google Maps Turn-by-Turn Mirroring**
    - Automatically detects active Google Maps navigation notifications.
@@ -58,7 +58,7 @@
 
 | Permission | Purpose |
 |---|---|
-| `BIND_NOTIFICATION_LISTENER_SERVICE` | Reads Google Maps turns and enables optional call, message, and music display. |
+| `BIND_NOTIFICATION_LISTENER_SERVICE` | Reads Google Maps navigation notifications. |
 | `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT` | To discover and connect to the TVS Raider over Bluetooth LE (Android 12+). |
 | `BLUETOOTH`, `BLUETOOTH_ADMIN`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | Bluetooth connectivity on Android 9–11. |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Maintains Bluetooth link alive while riding with screen off. |
@@ -150,15 +150,16 @@ Use `adb install -r <apk>` to see the installer error. `INSTALL_FAILED_VERSION_D
 5. Select your bike (marked with a star `★ TVS RAIDER...`).
 6. Start navigation in **Google Maps** — turns will immediately appear on your bike's cluster!
 
-### Calls, messages, and now playing
+To restore mirroring after reinstalling, grant **Settings → Setup & permissions → Notification access**, enable **Settings → Riding → Mirror navigation**, and connect the bike before starting the route.
 
-Enable **Notification access** under **Settings → Setup & permissions**, then choose the features you want under **Settings → Cluster notifications**. The switches start off. Call alerts use the incoming-call notification, message alerts show the sender when available, and Now playing uses the active Android media session. Message bodies and mirrored metadata are kept out of diagnostic logs.
+### Bike and ride tools
 
-Display support depends on the cluster firmware. Music sends track and artist metadata. Audio playback and call handling stay with the phone and its connected audio devices.
-
-While Google Maps directions are being mirrored, the cluster displays navigation in place of phone alerts. To restore mirroring after reinstalling the app, grant notification access and enable **Settings → Riding → Mirror navigation**.
-
-Frame layouts are based on the [SmartXonnect protocol reference](https://github.com/athulkrishna2015/TVSRideCompanion/blob/main/docs/PROTOCOL.md). SMS and music display still require verification on Raider hardware.
+- Add the **TVS Raider** Quick Settings tile for Bluetooth connection controls. If pairing or permission is needed, the tile opens the app.
+- Enable **Calls on the cluster** under **Riding** to show a caller while the phone rings. The display uses the existing notification permission. Caller names stay out of diagnostic logs.
+- The cockpit shows RPM, gear and ride mode when the cluster reports them. Set an optional RPM warning under **Alerts**.
+- Tap **End ride** to save a qualifying ride. New rides include a speed graph and engine statistics when the telemetry is available. Older rides retain their original summary.
+- Open **Overview → Bike records** to log fuel and services. Enter a next-service date to enable a reminder. Android can defer the daily check.
+- **Settings → Your data** exports ride and record CSV or JSON backups, restores a backup by merging records, and offers daily backup to a file you choose. Backups cover saved rides and bike records. Pairing, preferences and active rides stay on the phone.
 
 ---
 

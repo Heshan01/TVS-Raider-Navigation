@@ -10,6 +10,12 @@ object BikeFrames {
     @Volatile var tripBTenths: Int = -1   // 0x19 bytes 8-9, cluster "TRIP B" in 0.1 km
     @Volatile var batteryTenths: Int = -1 // 0x18 byte 11, volts x10
     @Volatile var updatedAt: Long = 0
+    @Volatile var rpm = -1
+    @Volatile var gear = -1
+    @Volatile var powerMode = -1
+    @Volatile var throttle = -1
+    @Volatile var engineAt = 0L
+    @Volatile var gearAt = 0L
 
     /** Stores the known values from a frame with a good checksum. */
     fun update(v: ByteArray?) {
@@ -21,6 +27,14 @@ object BikeFrames {
             0x10 -> {
                 if (u(v, 6) <= 5) fuelBars = u(v, 6)
                 avgKmL = u(v, 13)
+                rpm = be(v, 16, 2)
+                throttle = u(v, 10)
+                powerMode = u(v, 8)
+                engineAt = System.currentTimeMillis()
+            }
+            0x11 -> {
+                gear = (u(v, 5) and 0x0F).takeIf { it in 0..5 } ?: -1
+                gearAt = System.currentTimeMillis()
             }
             0x19 -> tripBTenths = be(v, 8, 2)
             0x18 -> batteryTenths = u(v, 11)

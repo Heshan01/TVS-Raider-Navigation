@@ -3,10 +3,12 @@ package com.heshan.tvsraider
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.content.ComponentName
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.media.AudioManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.regex.Pattern
@@ -26,11 +28,26 @@ class MapsListener : NotificationListenerService() {
         @Volatile var tripIntent: PendingIntent? = null
 
         private val ETA_PATTERN: Pattern = Pattern.compile("(\\d{1,2}[:.]\\d{2}\\s*(?:[AaPp]\\.?[Mm]\\.?)?)\\s*ETA")
+        private var lastKey: String = ""
+        private var lastSentAt: Long = 0
+        private var lastIcon: String = ""
+        private var navActive: Boolean = false
+        private var connected = false
+
         fun mirrorOn(c: Context): Boolean = BikeService.prefs(c).getBoolean("mirrorNav", true)
 
-        fun hasAccess(c: Context): Boolean =
-            c.getSystemService(NotificationManager::class.java)
-                ?.isNotificationListenerAccessGranted(ComponentName(c, MapsListener::class.java)) == true
+        fun rebindIfNeeded(context: Context) {
+            if (connected) return
+            val component = ComponentName(context, MapsListener::class.java)
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (!manager.isNotificationListenerAccessGranted(component)) return
+            try {
+                NotificationListenerService.requestRebind(component)
+                BikeService.log("Notification reader: requested Android rebind")
+            } catch (e: SecurityException) {
+                BikeService.log("Notification reader rebind denied: ${e.message}")
+            }
+        }
 
         private fun shortHash(h: String): String = if (h.length > 12) "#" + Integer.toHexString(h.hashCode()) else h
 
@@ -38,67 +55,104 @@ class MapsListener : NotificationListenerService() {
     }
 
     private val h = Handler(Looper.getMainLooper())
-    private val clusterNotifications = ClusterNotifications(this, h)
     private var pending: TvsProtocol.Nav? = null
-    private var activeRouteKey: String? = null
-    private var lastSentAt = 0L
-    private var lastIcon = ""
     private val flush = Runnable { flushPending() }
+    private var ringingKey: String? = null
+    private var ringDeadline = 0L
+    private val ringTimeout = Runnable { clearCaller() }
+    private val ringCheck = object : Runnable {
+        override fun run() {
+            val audio = getSystemService(AudioManager::class.java)
+            if (System.currentTimeMillis() < ringDeadline && audio?.mode == AudioManager.MODE_RINGTONE) {
+                h.postDelayed(this, 1000)
+            } else clearCaller()
+        }
+    }
 
     override fun onListenerConnected() {
+        connected = true
         BikeService.initLog(this)
         BikeService.log("Notification reader connected")
-        recoverActiveRoute()
-        clusterNotifications.start()
+        val notifications = try {
+            activeNotifications.orEmpty()
+        } catch (_: SecurityException) {
+            return // Access was revoked while Android was binding the listener.
+        }
+        notifications.asSequence()
+            .filter { it.packageName == MAPS }
+            .sortedByDescending { it.postTime }
+            .firstOrNull(::readNavigation)
     }
 
     override fun onListenerDisconnected() {
-        clusterNotifications.stop()
+        connected = false
+        clearCaller()
         clearRoute()
+        rebindIfNeeded(this)
         super.onListenerDisconnected()
     }
 
     override fun onDestroy() {
-        clusterNotifications.stop()
+        connected = false
+        clearCaller()
         clearRoute()
         super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
-        if (MAPS != sbn.packageName) {
-            try {
-                clusterNotifications.messagePosted(sbn)
-            } catch (_: RuntimeException) {
-                BikeService.log("Skipped unreadable phone notification")
-            }
-            return
-        }
-        if (!readRoute(sbn) && sbn.key == activeRouteKey && sbn.notification?.let(::isNavigationCandidate) != true) {
-            clearRoute()
-            recoverActiveRoute(excludedKey = sbn.key)
+        if (MAPS == sbn.packageName) readNavigation(sbn)
+        else try {
+            readCaller(sbn)
+        } catch (_: android.os.BadParcelableException) {
+            // Ignore malformed extras from a calling app without interrupting Maps.
+        } catch (_: ClassCastException) {
+            // Some legacy call notifications use different extra types.
         }
     }
 
-    private fun recoverActiveRoute(excludedKey: String? = null) {
-        val notifications = try {
-            activeNotifications.orEmpty()
-        } catch (_: SecurityException) {
+    @Suppress("DEPRECATION")
+    private fun readCaller(event: StatusBarNotification) {
+        val n = event.notification
+        if (n.category != Notification.CATEGORY_CALL || n.visibility == Notification.VISIBILITY_SECRET ||
+            !BikeService.prefs(this).getBoolean("callAlert", false)
+        ) return
+        val extras = n.extras
+        val incoming = when (extras.getInt("android.callType", 0)) {
+            1 -> true
+            0 -> !extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) &&
+                (n.fullScreenIntent != null || n.actions.orEmpty().any { action ->
+                    val label = action.title?.toString().orEmpty()
+                    label.equals("answer", true) || label.equals("accept", true)
+                })
+            else -> false
+        }
+        if (!incoming) {
+            if (ringingKey == event.key) clearCaller()
             return
         }
-        notifications.asSequence()
-            .filter { it.packageName == MAPS && it.key != excludedKey }
-            .sortedByDescending { it.postTime }
-            .firstOrNull(::readRoute)
+        val name = extras.getParcelable<Person>("android.callPerson")?.name
+            ?: extras.getCharSequence(Notification.EXTRA_TITLE)
+        h.removeCallbacks(ringCheck)
+        if (ringingKey != event.key) {
+            h.removeCallbacks(ringTimeout)
+            ringDeadline = System.currentTimeMillis() + 90_000L
+            h.postDelayed(ringTimeout, 90_000L)
+        }
+        ringingKey = event.key
+        BikeService.instance?.showCaller(name?.toString()?.trim().orEmpty().ifEmpty { "Unknown" })
     }
 
-    private fun isNavigationCandidate(n: Notification): Boolean =
-        n.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
-            (n.category == Notification.CATEGORY_NAVIGATION || n.flags and Notification.FLAG_ONGOING_EVENT != 0)
+    private fun clearCaller() {
+        h.removeCallbacks(ringCheck)
+        h.removeCallbacks(ringTimeout)
+        ringingKey = null
+        BikeService.instance?.showCaller(null)
+    }
 
-    private fun readRoute(sbn: StatusBarNotification): Boolean {
+    private fun readNavigation(sbn: StatusBarNotification): Boolean {
         val n = sbn.notification ?: return false
-        if (!isNavigationCandidate(n)) return false
+        if ((n.flags and Notification.FLAG_ONGOING_EVENT) == 0) return false
         val e = n.extras
         val title = str(e.getCharSequence(Notification.EXTRA_TITLE))
         val text = str(e.getCharSequence(Notification.EXTRA_TEXT))
@@ -120,51 +174,50 @@ class MapsListener : NotificationListenerService() {
         }
 
         val nav = MapsParser.parse(title, text, sub, big, icon?.picto ?: -1) ?: return false
-        val newRoute = activeRouteKey == null
-        activeRouteKey = sbn.key
-        if (n.contentIntent != null || newRoute) tripIntent = n.contentIntent
-        if (mirrorOn(this)) BikeService.autoStart(this, if (newRoute) "maps-start" else "maps")
+        if (n.contentIntent != null) tripIntent = n.contentIntent
+        if (mirrorOn(this)) BikeService.autoStart(this, if (navActive) "maps" else "maps-start")
+        navActive = true
         road = if (text.startsWith("toward ")) text.substring(7) else text
         val em = ETA_PATTERN.matcher(sub)
         eta = if (em.find()) em.group(1)?.trim() ?: "" else ""
-        h.removeCallbacks(flush)
-        if (nav == current) {
-            pending = null
-            return true
-        }
+        val key = nav.toString()
+        if (key == lastKey) return true
+
         pending = nav
+        h.removeCallbacks(flush)
         val wait = 1000L - (System.currentTimeMillis() - lastSentAt)
         if (wait <= 0) flushPending() else h.postDelayed(flush, wait)
         return true
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        if (sbn == null) return
-        if (MAPS != sbn.packageName) {
-            clusterNotifications.messageRemoved(sbn)
-            return
+        if (sbn != null && sbn.key == ringingKey) {
+            h.removeCallbacks(ringCheck)
+            ringCheck.run()
         }
-        if (sbn.key != activeRouteKey) return
+        if (sbn == null || MAPS != sbn.packageName) return
+        val n = sbn.notification ?: return
+        if ((n.flags and Notification.FLAG_ONGOING_EVENT) == 0) return
         clearRoute()
-        recoverActiveRoute(excludedKey = sbn.key)
     }
 
     private fun clearRoute() {
-        val hadRoute = activeRouteKey != null
         h.removeCallbacks(flush)
         pending = null
-        activeRouteKey = null
-        lastSentAt = 0L
-        lastIcon = ""
+        val hadRoute = navActive
+        lastKey = ""
+        lastSentAt = 0
         MapsParser.reset()
         IconReader.forgetLogged()
+        navActive = false
         current = null
-        lastParsed = ""
         tripIntent = null
         road = ""
         eta = ""
-        if (hadRoute) BikeService.log("Google Maps navigation ended")
-        BikeService.instance?.stopNav()
+        if (hadRoute) {
+            BikeService.log("Google Maps navigation ended")
+            BikeService.instance?.stopNav()
+        }
     }
 
     private fun flushPending() {
@@ -172,6 +225,7 @@ class MapsListener : NotificationListenerService() {
         pending = null
         if (nav == null) return
         val key = nav.toString()
+        lastKey = key
         lastSentAt = System.currentTimeMillis()
         lastParsed = key
         current = nav

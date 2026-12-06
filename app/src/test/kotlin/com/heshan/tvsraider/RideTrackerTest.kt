@@ -11,6 +11,26 @@ import org.junit.Test
 class RideTrackerTest {
 
     @Test
+    fun testTraceAndEngineStatsAreSavedOnManualEnd() {
+        var saved: RideTracker.Ride? = null
+        val tracker = RideTracker(object : RideTracker.Listener {
+            override fun finished(r: RideTracker.Ride) { saved = r }
+            override fun changed(r: RideTracker.Ride?) {}
+        })
+        tracker.sample(24, 1000, 100_000, RideTracker.EngineSample(3000, 2, 0, 30))
+        tracker.sample(36, 1004, 105_000, RideTracker.EngineSample(4200, 3, 1, 50))
+        tracker.sample(0, 1004, 110_000, RideTracker.EngineSample(1500, 0, 0, 0))
+        tracker.sample(0, 1004, 115_000, RideTracker.EngineSample(1500, 0, 0, 0))
+        tracker.finishManually()
+        val ride = checkNotNull(saved)
+        assertEquals(listOf(24, 36, 0, 0), ride.speedTrace)
+        assertEquals(5000L, ride.engine.ecoMs)
+        assertEquals(5000L, ride.engine.powerMs)
+        assertEquals(5000L, ride.engine.idleMs)
+        assertEquals(4200, ride.engine.peakRpm)
+    }
+
+    @Test
     fun testRideStartAndFinish() {
         var finishedRide: RideTracker.Ride? = null
         var changedRide: RideTracker.Ride? = null
