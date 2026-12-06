@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="raider_launch_background">#050506</color>
+    <dimen name="raider_launch_emblem_size">152dp</dimen>
+</resources>

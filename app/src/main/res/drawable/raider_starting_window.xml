@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/raider_launch_background" />
+    <item
+        android:drawable="@drawable/raider_racing_emblem"
+        android:gravity="center"
+        android:height="@dimen/raider_launch_emblem_size"
+        android:width="@dimen/raider_launch_emblem_size" />
+</layer-list>

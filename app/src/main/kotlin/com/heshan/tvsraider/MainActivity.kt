@@ -1,5 +1,6 @@
 package com.heshan.tvsraider
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
@@ -43,6 +44,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -52,6 +54,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.doOnPreDraw
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -328,7 +331,14 @@ class MainActivity : Activity() {
     private fun body(w: Int): Typeface = font("Inter.ttf", w)
 
     override fun onCreate(b: Bundle?) {
+        setTheme(R.style.Theme_TvsRaider)
         super.onCreate(b)
+        val animateLaunch = b == null && ValueAnimator.areAnimatorsEnabled()
+        if (animateLaunch && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                animateLaunchExit(splash, splash.iconView) { splash.remove() }
+            }
+        }
         BikeService.initLog(this)
         applyPalette(wantDark())
         window.statusBarColor = BG
@@ -369,6 +379,9 @@ class MainActivity : Activity() {
 
         buildNavigationDock(mainCol)
 
+        if (animateLaunch && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            addLegacyLaunchAnimation(outer)
+        }
         setContentView(outer)
 
         updateStatus()
@@ -379,6 +392,30 @@ class MainActivity : Activity() {
         RideStore.finishStale(this)
     }
 
+    private fun addLegacyLaunchAnimation(root: FrameLayout) {
+        val emblem = ImageView(this).apply {
+            setImageResource(R.drawable.raider_racing_emblem)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(getColor(R.color.raider_launch_background))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            isClickable = true
+            val size = resources.getDimensionPixelSize(R.dimen.raider_launch_emblem_size)
+            addView(emblem, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        }
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        overlay.doOnPreDraw { animateLaunchExit(overlay, emblem) { root.removeView(overlay) } }
+    }
+
+    private fun animateLaunchExit(surface: View, emblem: View?, finish: Runnable) {
+        val easing = DecelerateInterpolator()
+        emblem?.animate()?.scaleX(1.14f)?.scaleY(1.14f)
+            ?.setInterpolator(easing)?.setDuration(280L)?.start()
+        surface.animate().alpha(0f).setInterpolator(easing).setDuration(280L)
+            .withEndAction(finish).start()
+    }
+
     override fun onResume() {
         super.onResume()
         if (wantDark() != darkNow) {
@@ -387,6 +424,7 @@ class MainActivity : Activity() {
         }
         h.post(refresh)
         h.post(speedTick)
+        if (tab == TAB_SETTINGS) updateSettings()
         if (!autoScanned && BikeService.prefs(this).getString("mac", "").isNullOrEmpty()
             && (Build.VERSION.SDK_INT < 31 || checkSelfPermission("android.permission.BLUETOOTH_SCAN") == PackageManager.PERMISSION_GRANTED)
         ) {
@@ -1616,7 +1654,16 @@ class MainActivity : Activity() {
         // RIDING Card Group
         root.addView(sectionLabel("Riding"))
         val nGroup = group(root, 6)
-        switchRow(nGroup, LineIcon.SEND, "Mirror navigation", "Send Google Maps turns to the cluster", "mirrorNav", true, null)
+        switchRow(nGroup, LineIcon.SEND, "Mirror navigation", "Send Google Maps turns to the cluster", "mirrorNav", true) { enabled ->
+            if (enabled) {
+                MapsListener.current?.let { nav ->
+                    BikeService.autoStart(this, "maps-start")
+                    BikeService.instance?.sendNav(nav)
+                }
+            } else {
+                BikeService.instance?.stopNav()
+            }
+        }
         divider(nGroup)
         switchRow(nGroup, LineIcon.SYNC, "Ride mode", "Keep connecting, even after a phone restart", "rideMode", true, null)
 
@@ -1715,7 +1762,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(24), 0, dp(12))
         }
-        f.addView(text("TVS Raider Navigations v1.0.0", 11, MUTED, Typeface.MONOSPACE))
+        @Suppress("DEPRECATION")
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        f.addView(text("$APP_TITLE v$version", 11, MUTED, Typeface.MONOSPACE))
         f.addView(text("Crafted by Heshan for TVS Raider 125", 11, ACCENT, Typeface.MONOSPACE).apply {
             setPadding(0, dp(2), 0, 0)
         })
@@ -2267,8 +2316,7 @@ class MainActivity : Activity() {
             else
                 checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED
         )
-        val enabledListeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
-        chkMaps?.set(enabledListeners != null && enabledListeners.contains(packageName))
+        chkMaps?.set(MapsListener.hasAccess(this))
 
         val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
         chkBattery?.set(pm != null && pm.isIgnoringBatteryOptimizations(packageName))

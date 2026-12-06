@@ -26,7 +26,12 @@ internal class ClusterNotifications(private val listener: MapsListener, private 
     private var lastBike: BikeService? = null
     private val refresh = object : Runnable {
         override fun run() {
-            refreshDisplay()
+            try {
+                refreshDisplay()
+            } catch (_: RuntimeException) {
+                // A disappearing media session or malformed call alert must not stop navigation.
+                lastTrack = null
+            }
             handler.postDelayed(this, REFRESH_MS)
         }
     }
@@ -77,6 +82,10 @@ internal class ClusterNotifications(private val listener: MapsListener, private 
         if (bike == null || bike !== lastBike) lastTrack = null
         lastBike = bike
         if (bike == null) return
+        if (MapsListener.current != null && MapsListener.mirrorOn(listener)) {
+            lastTrack = null
+            return
+        }
 
         if (enabled(CALLS)) {
             val call = listener.activeNotifications.orEmpty().firstOrNull(::isRinging)

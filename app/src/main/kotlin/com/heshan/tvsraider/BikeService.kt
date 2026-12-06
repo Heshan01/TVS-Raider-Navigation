@@ -331,7 +331,7 @@ class BikeService : Service() {
         override fun run() {
             if (!ready) return
             val now = System.currentTimeMillis()
-            val nav = lastNav
+            val nav = lastNav?.takeIf { MapsListener.mirrorOn(this@BikeService) }
             if (nav != null && !busy && ops.isEmpty() && now - lastSendAt >= KEEPALIVE_MS) {
                 writeNav(nav, false)
             }
@@ -738,6 +738,8 @@ class BikeService : Service() {
         ready = true
         failCount = 0
         setStatus("READY - connected to bike")
+        lastNav = MapsListener.current.takeIf { MapsListener.mirrorOn(this) }
+        lastSendAt = 0L
         h.removeCallbacks(keepAlive)
         h.postDelayed(keepAlive, KEEPALIVE_MS)
     }
@@ -818,14 +820,21 @@ class BikeService : Service() {
                 log("Not sent (bike not ready): $nav")
                 return@post
             }
-            log("SEND $nav")
-            writeNav(nav, true)
+            if (MapsListener.mirrorOn(this@BikeService) && !busy && ops.isEmpty()) {
+                log("SEND $nav")
+                writeNav(nav, true)
+            } else {
+                // Keep the latest turn and let the next idle tick send it.
+                lastSendAt = 0L
+            }
         }
     }
 
     // Notification listener callbacks and its polling handler run on the main looper.
     fun sendPhoneFrames(vararg frames: ByteArray): Boolean {
-        if (!ready || ops.size + frames.size > 4) return false
+        if (!ready || busy || ops.isNotEmpty() || (MapsListener.mirrorOn(this) && MapsListener.current != null)) {
+            return false
+        }
         for (frame in frames) enqueueWrite(frame, logHex = false)
         return true
     }
@@ -834,6 +843,7 @@ class BikeService : Service() {
         h.post {
             lastNav = null
             lastSendAt = 0
+            lastTextSent = null
         }
     }
 

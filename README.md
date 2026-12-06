@@ -131,6 +131,14 @@ cd Raider
 The APK will be generated at:
 `Raider/app/build/outputs/apk/debug/app-debug.apk`
 
+### Updating an installed APK
+
+The app keeps the package ID `com.heshan.tvsraider`. Edit `raiderVersionCode` and `raiderVersionName` in `gradle.properties` for each published update. The version code must be higher than the previous release. Android also requires the new APK to use the same signing certificate as the installed one.
+
+For local release builds, provide `RAIDER_KEYSTORE_PATH`, `RAIDER_STORE_PASSWORD`, `RAIDER_KEY_ALIAS`, and `RAIDER_KEY_PASSWORD` as environment variables. Use the keystore that signed the APK already on the phone. To sign GitHub Actions builds consistently, set the same password and alias variables as GitHub Actions secrets and store the Base64-encoded keystore as `RAIDER_KEYSTORE_BASE64`. Keep the keystore and passwords out of Git. Tagged builds require signing secrets. Ordinary builds without those secrets are debug-signed previews.
+
+Use `adb install -r <apk>` to see the installer error. `INSTALL_FAILED_VERSION_DOWNGRADE` means the installed version code is higher. `INSTALL_FAILED_UPDATE_INCOMPATIBLE` typically indicates a different signing certificate. You can compare the two APKs with `apksigner verify --print-certs <apk>`. If the previous signing key is unavailable, a fresh install with the new key requires uninstalling the old app, which erases its local data.
+
 ---
 
 ## 🏍️ Connecting to TVS Raider
@@ -147,6 +155,8 @@ The APK will be generated at:
 Enable **Notification access** under **Settings → Setup & permissions**, then choose the features you want under **Settings → Cluster notifications**. The switches start off. Call alerts use the incoming-call notification, message alerts show the sender when available, and Now playing uses the active Android media session. Message bodies and mirrored metadata are kept out of diagnostic logs.
 
 Display support depends on the cluster firmware. Music sends track and artist metadata. Audio playback and call handling stay with the phone and its connected audio devices.
+
+While Google Maps directions are being mirrored, the cluster displays navigation in place of phone alerts. To restore mirroring after reinstalling the app, grant notification access and enable **Settings → Riding → Mirror navigation**.
 
 Frame layouts are based on the [SmartXonnect protocol reference](https://github.com/athulkrishna2015/TVSRideCompanion/blob/main/docs/PROTOCOL.md). SMS and music display still require verification on Raider hardware.
 
